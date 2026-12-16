@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Carol Rounds 2026 - Family locations</title>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;margin:0;background:#f4f6f8;color:#222}
+.wrap{max-width:640px;margin:auto;padding:12px}
+h1{font-size:1.25rem;margin:8px 0 12px}
+.card{background:#fff;border-radius:10px;padding:12px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+label{display:block;font-weight:600;margin:6px 0 4px}
+input{width:100%;padding:9px;font-size:1rem;border:1px solid #bbb;border-radius:6px}
+button{padding:9px 12px;font-size:.95rem;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer}
+button.grey{background:#64748b}
+button.green{background:#16a34a}
+button:disabled{background:#94a3b8;cursor:default}
+.small{font-size:.85rem;color:#555}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:8px}
+.tab{background:#e2e8f0;color:#222;white-space:nowrap;margin:0}
+.tab.on{background:#2563eb;color:#fff}
+#list .row{border-bottom:1px solid #e5e7eb;padding:10px 4px}
+#list .row.on{background:#dbeafe;border-radius:6px}
+#list .info{font-size:.95rem}
+#list .info b{font-size:1rem}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.acts button{margin:0}
+.panel{margin-top:8px;padding:10px;background:#f8fafc;border-radius:6px;font-size:.92rem}
+.panel input{margin:6px 0}
+.panel ol{margin:4px 0 8px;padding-left:20px}
+.panel li{margin:3px 0}
+.tag{display:inline-block;font-size:.75rem;padding:2px 6px;border-radius:4px;background:#e2e8f0;margin-left:4px}
+.tag.ok{background:#bbf7d0}
+#msg{font-size:.95rem;min-height:1.2em;margin-top:6px}
+#msg.err{color:#b91c1c}
+#msg.ok{color:#15803d}
+
+/* full-screen location picker */
+#picker{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column}
+#picker[hidden]{display:none}
+.pk-top{background:#1e293b;color:#fff;padding:8px 10px;display:flex;align-items:center;gap:8px}
+.pk-top b{flex:1;font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-search{position:relative;background:#1e293b;padding:0 10px 8px}
+#pkRes{position:absolute;left:10px;right:10px;top:100%;z-index:3;background:#fff;border-radius:0 0 8px 8px;box-shadow:0 4px 10px rgba(0,0,0,.3);max-height:50vh;overflow:auto}
+#pkRes div{padding:10px;border-bottom:1px solid #eee;cursor:pointer;font-size:.95rem}
+#pkRes div small{display:block;color:#666}
+.pk-mapbox{position:relative;flex:1}
+#pkMap{position:absolute;inset:0}
+.pk-pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);pointer-events:none;z-index:2}
+.pk-dot{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #000;pointer-events:none;z-index:2}
+#pkMe{position:absolute;right:10px;bottom:24px;z-index:2;background:#fff;color:#1e293b;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.pk-bottom{background:#fff;padding:10px}
+#pkInfo{font-size:.88rem;color:#333;margin-bottom:8px}
+#pkSave{width:100%;padding:13px;font-size:1.05rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Carol Rounds 2026 - Family locations</h1>
+
+<div class="card">
+<label for="by">Your name (optional)</label>
+<input id="by">
+<div class="small" style="margin-top:8px">Find your family below, then tap <b>Select on Google Maps</b> and move the map until the pin is on the house.
+Or tap <b>Select in Google Maps app</b> to choose it in the Google Maps app.</div>
+<div id="msg"></div>
+</div>
+
+<div class="card">
+<div id="tabs" class="tabs"></div>
+<input id="search" type="search" placeholder="Search: name, place, phone or S.No">
+<div id="loadNote" class="small" style="margin-top:6px"></div>
+<div id="list">Loading families...</div>
+</div>
+</div>
+
+<!-- Full-screen picker: the pin stays in the centre, the member moves the map under it -->
+<div id="picker" hidden>
+  <div class="pk-top">
+    <b id="pkTitle">Choose location</b>
+    <button type="button" class="grey" id="pkClose">Close</button>
+  </div>
+  <div class="pk-search">
+    <input id="pkQ" placeholder="Search a place, landmark or paste a link" autocomplete="off">
+    <div id="pkRes"></div>
+  </div>
+  <div class="pk-mapbox">
+    <div id="pkMap"></div>
+    <svg class="pk-pin" width="36" height="48" viewBox="0 0 36 48" aria-hidden="true"><path d="M18 0C8 0 0 8 0 18c0 13 18 30 18 30s18-17 18-30C36 8 28 0 18 0z" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/><circle cx="18" cy="18" r="6" fill="#fff"/></svg>
+    <div class="pk-dot"></div>
+    <button type="button" id="pkMe">My location</button>
+  </div>
+  <div class="pk-bottom">
+    <div id="pkInfo"></div>
+    <button type="button" class="green" id="pkSave">Save this location</button>
+  </div>
+</div>
+
+<script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyA8xj2a-vd1Vza6J7z7e52eU9EmBO_EZmk&loading=async&callback=initMap&v=weekly" async defer></script>
+<script>
+// >>> Paste the Web app URL from Apps Script here <<<
+const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbynN59_qtNR-2iS1f-lW5ZD2T_yI8vGmklbmGEBG9eaN9qFvaF6nvU_BOlcitUApZVVWA/exec';
+const HOME = { lat: 16.83, lng: 75.71 };  // Vijayapura, where the map opens when a family has no location yet
+const MIN_SAVE_ZOOM = 17;                 // the map must be zoomed in this close before a location can be saved
+
+const $ = id => document.getElementById(id);
+let people = [];
+let currentDay = null;
+let editRow = null;     // row whose "Edit details" panel is open
+let appRow = null;      // row whose "Select in Google Maps app" steps are open
+let saving = false;
+
+// ---------- Google Maps loading ----------
+let mapsReady = false;
+let pkMap = null;       // the full-screen picker map, made the first time it opens
+let pkFor = null;       // family the picker is choosing for
+let pkNote = '';        // line shown above Save (where the location came from)
+let places = null;      // Google Places library, or null if it is not enabled on the key
+let placesToken = null;
+
+// Called by the Google Maps script once it has loaded
+async function initMap() {
+  mapsReady = true;
+  try {
+    places = await google.maps.importLibrary('places');
+    placesToken = new places.AutocompleteSessionToken();
+  } catch (e) {
+    places = null;
+    console.warn('Google Places not available, using the free search instead:', e);
+  }
+}
+window.initMap = initMap;
+
+function say(t, type) {
+  const m = $('msg');
+  m.textContent = t || '';
+  m.className = type || '';
+}
+
+function getPerson(row) { return people.find(p => String(p.row) === String(row)); }
+function hasPin(p) { return p && p.lat != null && p.lng != null && p.lat !== '' && p.lng !== '' && !isNaN(p.lat) && !isNaN(p.lng); }
+function fmt(n) { return Number(n).toFixed(6); }
+
+// ---------- full-screen picker ----------
+// start: {lat, lng} to open at (for example from a Google Maps link); note: text shown above Save
+function openPicker(p, start, note) {
+  if (!mapsReady) { say('Google Maps has not loaded yet. Check your connection, wait a moment and try again.', 'err'); return; }
+  pkFor = p;
+  $('picker').hidden = false;
+  document.body.style.overflow = 'hidden';
+  $('pkTitle').textContent = 'Location for ' + p.sno + '. ' + p.name;
+  $('pkQ').value = '';
+  $('pkRes').innerHTML = '';
+
+  let center = HOME, zoom = 14;
+  if (start) { center = start; zoom = 19; }
+  else if (hasPin(p)) { center = { lat: Number(p.lat), lng: Number(p.lng) }; zoom = 19; }
+
+  if (!pkMap) {
+    pkMap = new google.maps.Map($('pkMap'), {
+      center: center, zoom: zoom,
+      mapTypeId: 'hybrid',
+      gestureHandling: 'greedy',   // one finger moves the map
+      streetViewControl: false, fullscreenControl: false,
+      mapTypeControl: true, clickableIcons: false
+    });
+    pkMap.addListener('idle', updatePickerInfo);
+    // tapping the map moves that point under the pin
+    pkMap.addListener('click', e => pkMap.panTo(e.latLng));
+  } else {
+    pkMap.setCenter(center);
+    pkMap.setZoom(zoom);
+  }
+  pkNote = note || (start ? '' : hasPin(p) ? 'This is the saved location. Move the map to change it.' : '');
+  updatePickerInfo();
+}
+
+function closePicker() {
+  $('picker').hidden = true;
+  document.body.style.overflow = '';
+  pkFor = null;
+  renderList();
+}
+
+function updatePickerInfo() {
+  if (!pkMap || !pkFor) return;
+  const c = pkMap.getCenter();
+  const z = pkMap.getZoom();
+  const close = z >= MIN_SAVE_ZOOM;
+  $('pkInfo').textContent = (pkNote ? pkNote + ' ' : '')
+    + (close ? 'Move the map until the pin is on the house, then save.' : 'Zoom in closer to the house to save.')
+    + '  (' + fmt(c.lat()) + ', ' + fmt(c.lng()) + ')';
+  $('pkSave').disabled = saving || !close;
+  $('pkSave').textContent = saving ? 'Saving...' : close ? 'Save this location' : 'Zoom in to save';
+}
+
+$('pkClose').onclick = closePicker;
+$('pkSave').onclick = () => {
+  if (!pkFor || !pkMap) return;
+  const c = pkMap.getCenter();
+  saveLocation(pkFor, c.lat(), c.lng(), closePicker);
+};
+$('pkMe').onclick = () => {
+  if (locationBlocked()) { $('pkInfo').textContent = $('msg').textContent; return; }
+  $('pkInfo').textContent = 'Getting your location...';
+  navigator.geolocation.getCurrentPosition(pos => {
+    pkMap.setCenter({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    pkMap.setZoom(19);
+    pkNote = 'Your location (accuracy about ' + Math.round(pos.coords.accuracy) + ' m).';
+    updatePickerInfo();
+  }, err => { $('pkInfo').textContent = 'Could not get your location (' + err.message + ').'; },
+  { enableHighAccuracy: true, timeout: 20000 });
+};
+
+// ---------- search inside the picker ----------
+let searchTimer = null;
+let searchSeq = 0;
+$('pkQ').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(runSearch, 300);
+});
+$('pkQ').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(searchTimer); runSearch(); } });
+
+async function runSearch() {
+  const q = $('pkQ').value.trim();
+  const box = $('pkRes');
+  const seq = ++searchSeq;
+  if (q.length < 2) { box.innerHTML = ''; return; }
+
+  // a pasted link or "lat, lng" goes straight to that point
+  const c = parseCoords(q);
+  if (c) { box.innerHTML = ''; jumpTo(c, 'Location from what you typed.'); return; }
+  if (/^https?:\/\//i.test(q)) {
+    box.innerHTML = '<div>Reading the link...</div>';
+    resolveLink(q).then(r => { if (seq === searchSeq) { box.innerHTML = ''; jumpTo(r, 'Location from the link.'); } })
+      .catch(e => { if (seq === searchSeq) box.innerHTML = '<div>' + escapeHtml(e.message) + '</div>'; });
+    return;
+  }
+
+  let items = [];
+  try {
+    items = places ? await googleSuggestions(q) : await freeSuggestions(q);
+  } catch (e) {
+    console.warn('Google search failed, using the free search instead:', e);
+    places = null;
+    try { items = await freeSuggestions(q); } catch (e2) { items = null; }
+  }
+  if (seq !== searchSeq) return;   // a newer search has started
+  box.innerHTML = '';
+  if (items === null) { box.innerHTML = '<div>Search failed. Check your connection.</div>'; return; }
+  if (!items.length) { box.innerHTML = '<div>No place found. Try another name, or move the map yourself.</div>'; return; }
+  items.forEach(it => {
+    const d = document.createElement('div');
+    const t = document.createElement('span');
+    t.textContent = it.main;
+    d.appendChild(t);
+    if (it.sub) { const s = document.createElement('small'); s.textContent = it.sub; d.appendChild(s); }
+    d.onclick = async () => {
+      box.innerHTML = '';
+      $('pkQ').value = it.main;
+      try { jumpTo(await it.locate(), 'Near ' + it.main + '.'); }
+      catch (e) { $('pkInfo').textContent = 'Could not open that place. Try another one.'; }
+    };
+    box.appendChild(d);
+  });
+}
+
+// Google Places (New): suggestions near Vijayapura
+async function googleSuggestions(q) {
+  const res = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+    input: q,
+    sessionToken: placesToken,
+    locationBias: { center: pkMap ? pkMap.getCenter().toJSON() : HOME, radius: 30000 },
+    includedRegionCodes: ['in']
+  });
+  return (res.suggestions || []).filter(s => s.placePrediction).slice(0, 6).map(s => {
+    const pp = s.placePrediction;
+    return {
+      main: pp.mainText ? pp.mainText.toString() : pp.text.toString(),
+      sub: pp.secondaryText ? pp.secondaryText.toString() : '',
+      locate: async () => {
+        const place = pp.toPlace();
+        await place.fetchFields({ fields: ['location'] });
+        placesToken = new places.AutocompleteSessionToken();  // a pick ends the search session
+        return { lat: place.location.lat(), lng: place.location.lng() };
+      }
+    };
+  });
+}
+
+// Free OpenStreetMap search, used when Google Places is not enabled on the key
+async function freeSuggestions(q) {
+  const r = await fetch('https://photon.komoot.io/api/?limit=5&lat=' + HOME.lat + '&lon=' + HOME.lng + '&q=' + encodeURIComponent(q + ' Vijayapura'));
+  const d = await r.json();
+  return (d.features || []).map(f => {
+    const pr = f.properties || {};
+    return {
+      main: pr.name || pr.street || 'Place',
+      sub: [pr.street, pr.district, pr.city].filter(Boolean).join(', '),
+      locate: async () => ({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] })
+    };
+  });
+}
+
+function jumpTo(c, note) {
+  pkMap.setCenter(c);
+  pkMap.setZoom(Math.max(pkMap.getZoom(), 18));
+  pkNote = (note || '') + ' Check the pin is on the house.';
+  updatePickerInfo();
+}
+
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])); }
+
+// ---------- links copied from the Google Maps app ----------
+// Reads "lat, lng" or coordinates inside a Google Maps link
+function parseCoords(s) {
+  const m = s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)
+         || s.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)
+         || s.match(/[?&](?:q|ll|query|destination)=(-?\d+\.\d+)(?:,|%2C)(?:\+|%20)*(-?\d+\.\d+)/i)
+         || s.match(/\/(?:search|place|dir)\/(-?\d+\.\d+)(?:,|%2C)(?:\+|%20)*(-?\d+\.\d+)/i)
+         || s.match(/(?:^|[^\w.])(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/);
+  if (!m) return null;
+  const c = { lat: parseFloat(m[1]), lng: parseFloat(m[2]) };
+  return Math.abs(c.lat) <= 90 && Math.abs(c.lng) <= 180 ? c : null;
+}
+
+// Short links (maps.app.goo.gl) are opened by the web app, which returns the coordinates
+function resolveLink(link) {
+  return post({ action: 'resolve', link: link }).then(d => {
+    if (!d.ok) throw new Error(d.error || 'Could not read the location from that link.');
+    return { lat: d.lat, lng: d.lng };
+  }, () => { throw new Error('Could not read the link. Check your connection and try again.'); });
+}
+
+// Takes whatever the member pasted, finds the location and opens the picker on it to confirm
+function useLinkText(p, text) {
+  text = String(text || '').trim();
+  const c = parseCoords(text);
+  if (c) { openPicker(p, c, 'Location from Google Maps.'); return; }
+  const found = text.match(/https?:\/\/\S+/i);
+  if (!found) { say('That is not a Google Maps link. In Google Maps tap Share, then Copy link, and try again.', 'err'); return; }
+  say('Reading the Google Maps link...');
+  resolveLink(found[0].replace(/[),.;]+$/, ''))
+    .then(r => { say(''); openPicker(p, r, 'Location from Google Maps.'); })
+    .catch(e => say(e.message, 'err'));
+}
+
+async function useCopied(p) {
+  let text = '';
+  try {
+    text = await navigator.clipboard.readText();
+  } catch (e) {
+    say('This phone did not let the page read the copied link. Paste it in the box below and tap Use this link.', 'err');
+    const box = document.querySelector('[data-paste="' + p.row + '"]');
+    if (box) box.focus();
+    return;
+  }
+  if (!text.trim()) { say('Nothing is copied yet. In Google Maps tap Share, then Copy link.', 'err'); return; }
+  useLinkText(p, text);
+}
+
+function openGoogleMapsApp(p) {
+  const q = hasPin(p) ? fmt(p.lat) + ',' + fmt(p.lng) : (p.place || p.name) + ' Vijayapura';
+  window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q), '_blank');
+}
+
+// ---------- saving ----------
+function post(body) {
+  body.by = $('by').value.trim();
+  return fetch(WEB_APP_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body)
+  }).then(r => r.json());
+}
+
+function saveLocation(p, lat, lng, done) {
+  if (saving) return;
+  saving = true;
+  updatePickerInfo();
+  say('Saving location for ' + p.name + '...');
+  post({ action: 'member', row: p.row, lat: lat, lng: lng })
+    .then(d => {
+      if (!d.ok) { say(d.error || 'Could not save.', 'err'); return; }
+      p.lat = lat; p.lng = lng;
+      p.link = 'https://www.google.com/maps?q=' + lat + ',' + lng;
+      appRow = null;
+      if (done) done();
+      say('Location saved for ' + p.name + '. Thank you!', 'ok');
+      renderList();
+    })
+    .catch(() => say('Could not save. Check your connection and try again.', 'err'))
+    .finally(() => { saving = false; updatePickerInfo(); });
+}
+
+function saveDetails(p, place, contact) {
+  say('Saving details...');
+  post({ action: 'member', row: p.row, place: place, contact: contact })
+    .then(d => {
+      if (!d.ok) { say(d.error || 'Could not save.', 'err'); return; }
+      if (place) p.place = place;
+      if (contact) p.contact = contact;
+      say('Details saved for ' + p.name + '.', 'ok');
+      renderList();
+    })
+    .catch(() => say('Could not save. Check your connection and try again.', 'err'));
+}
+
+// Phones only give the location on a secure (https) page. A file opened from Downloads is not one.
+function locationBlocked() {
+  if (!window.isSecureContext) {
+    say('"My location" only works when this page is opened from its https web link, not from a downloaded file. Use Select on Google Maps instead.', 'err');
+    return true;
+  }
+  if (!navigator.geolocation) { say('Location is not available on this phone. Use Select on Google Maps instead.', 'err'); return true; }
+  return false;
+}
+
+function saveMyLocation(p) {
+  if (locationBlocked()) return;
+  say('Getting your location... Stand at the house.');
+  navigator.geolocation.getCurrentPosition(pos => {
+    const lat = pos.coords.latitude, lng = pos.coords.longitude, acc = Math.round(pos.coords.accuracy);
+    const warn = acc > 30 ? '\n\nThis is not very accurate. "Select on Google Maps" may be better.' : '';
+    if (!confirm('Save this location for ' + p.name + '?\n(Accuracy about ' + acc + ' metres)' + warn)) {
+      say('Not saved.');
+      return;
+    }
+    saveLocation(p, lat, lng);
+  }, err => {
+    say('Could not get location (' + err.message + '). Allow location access for this browser and try again.', 'err');
+  }, { enableHighAccuracy: true, timeout: 20000 });
+}
+
+// ---------- list ----------
+function button(text, cls, fn) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  if (cls) b.className = cls;
+  b.textContent = text;
+  b.onclick = fn;
+  return b;
+}
+
+function makeRow(p) {
+  const key = String(p.row);
+  const row = document.createElement('div');
+  row.className = 'row' + (appRow === key || editRow === key ? ' on' : '');
+
+  const info = document.createElement('div');
+  info.className = 'info';
+  const title = document.createElement('b');
+  title.textContent = p.sno + '. ' + p.name;
+  info.appendChild(title);
+  const tagMap = document.createElement('span');
+  tagMap.className = 'tag' + (p.link ? ' ok' : '');
+  tagMap.textContent = p.link ? 'Location added' : 'No location';
+  info.appendChild(tagMap);
+  const det = document.createElement('div');
+  det.className = 'small';
+  det.textContent = 'Place: ' + (p.place || '-') + '   Contact: ' + (p.contact || '-');
+  info.appendChild(det);
+  row.appendChild(info);
+
+  const acts = document.createElement('div');
+  acts.className = 'acts';
+  acts.appendChild(button('Select on Google Maps', '', () => openPicker(p)));
+  acts.appendChild(button(appRow === key ? 'Close' : 'Select in Google Maps app', 'grey', () => {
+    appRow = appRow === key ? null : key; editRow = null; renderList();
+  }));
+  acts.appendChild(button('Save my location', 'green', () => saveMyLocation(p)));
+  if (p.link) acts.appendChild(button('View on Google Maps', 'grey', () => window.open(p.link, '_blank')));
+  acts.appendChild(button(editRow === key ? 'Close' : 'Edit details', 'grey', () => {
+    editRow = editRow === key ? null : key; appRow = null; renderList();
+  }));
+  row.appendChild(acts);
+
+  if (appRow === key) {
+    const pn = document.createElement('div');
+    pn.className = 'panel';
+    const steps = document.createElement('ol');
+    ['Tap "Open Google Maps" below.',
+     'Find the house. Press and hold on it until a red pin appears.',
+     'Tap Share, then Copy link.',
+     'Come back to this page and tap "Use copied location".'].forEach(s => {
+      const li = document.createElement('li'); li.textContent = s; steps.appendChild(li);
+    });
+    pn.appendChild(steps);
+    const a = document.createElement('div');
+    a.className = 'acts';
+    a.appendChild(button('Open Google Maps', 'grey', () => openGoogleMapsApp(p)));
+    a.appendChild(button('Use copied location', 'green', () => useCopied(p)));
+    pn.appendChild(a);
+    const lk = document.createElement('input');
+    lk.placeholder = 'Or paste the Google Maps link here';
+    lk.setAttribute('data-paste', key);
+    pn.appendChild(lk);
+    pn.appendChild(button('Use this link', '', () => useLinkText(p, lk.value)));
+    row.appendChild(pn);
+  }
+
+  if (editRow === key) {
+    const ed = document.createElement('div');
+    ed.className = 'panel';
+    const pl = document.createElement('input');
+    pl.placeholder = 'Place / area'; pl.value = p.place || '';
+    const ct = document.createElement('input');
+    ct.type = 'tel'; ct.placeholder = 'Contact number'; ct.value = p.contact || '';
+    ed.append(pl, ct, button('Save details', '', () => saveDetails(p, pl.value.trim(), ct.value.trim())));
+    row.appendChild(ed);
+  }
+  return row;
+}
+
+function dayOf(p) { return p.day || 'No date'; }
+
+function renderTabs(searching) {
+  const days = [];
+  people.forEach(p => { if (days.indexOf(dayOf(p)) === -1) days.push(dayOf(p)); });
+  if (!currentDay || days.indexOf(currentDay) === -1) currentDay = days[0] || null;
+  const box = $('tabs');
+  box.innerHTML = '';
+  days.forEach(d => {
+    const m = d.match(/\[(.*?)\]/);
+    box.appendChild(button(m ? m[1] : d, !searching && d === currentDay ? 'tab on' : 'tab', () => {
+      currentDay = d; $('search').value = ''; renderList();
+    }));
+  });
+}
+
+// ---------- search: any words, any order, small typos allowed ----------
+function norm(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9ऀ-෿]+/g, ' ').trim();
+}
+// Edit distance with swapped letters counted as one change ("jospeh" -> "joseph")
+function typoDistance(a, b) {
+  const d = [];
+  for (let i = 0; i <= a.length; i++) { d[i] = [i]; }
+  for (let j = 0; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+// Score of one family for the search words; 0 means no match
+function matchScore(p, words) {
+  const name = norm(p.name), text = norm([p.name, p.place, p.day].join(' '));
+  const tokens = text.split(' '), phone = String(p.contact || '').replace(/\D/g, '');
+  let score = 0;
+  for (const w of words) {
+    let s = 0;
+    if (/^\d+$/.test(w)) {
+      if (w === String(p.sno)) s = 3;                          // S.No
+      else if (w.length >= 3 && phone.indexOf(w) !== -1) s = 3; // part of the phone number
+      else if (tokens.indexOf(w) !== -1) s = 1;                // a number in the place or day
+    } else if (tokens.some(t => t.indexOf(w) === 0)) s = 3;    // start of a word
+    else if (text.replace(/ /g, '').indexOf(w) !== -1) s = 2;   // inside a word, or words typed together
+    else if (w.length >= 4) {
+      const tol = w.length >= 7 ? 2 : 1;
+      if (tokens.some(t => typoDistance(w, t) <= tol || (t.length > w.length && typoDistance(w, t.slice(0, w.length)) <= tol))) s = 1;
+    }
+    if (!s) return 0;
+    score += s;
+  }
+  if (name.indexOf(words.join(' ')) === 0) score += 2;          // name starts with what was typed
+  return score;
+}
+function searchPeople(q) {
+  const words = norm(q).split(' ').filter(Boolean);
+  if (!words.length) return null;
+  return people.map((p, i) => ({ p: p, i: i, s: matchScore(p, words) }))
+    .filter(x => x.s > 0)
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map(x => x.p);
+}
+
+function renderList() {
+  const q = $('search').value;
+  const found = searchPeople(q);
+  renderTabs(!!found);
+  const list = $('list');
+  list.innerHTML = '';
+  if (!people.length) { list.textContent = loadState === 'failed' ? 'Could not load families. Check your connection and reload the page.' : 'Loading families...'; return; }
+  const shown = found || people.filter(p => dayOf(p) === currentDay);
+  if (found) {
+    const h = document.createElement('div');
+    h.className = 'small';
+    h.style.margin = '8px 0 0';
+    h.textContent = found.length ? found.length + ' found in all days' : '';
+    list.appendChild(h);
+  }
+  let lastDay = null;
+  shown.forEach(p => {
+    const r = makeRow(p);
+    if (found) {
+      // search results come from every day, so each family shows its day
+      const tagDay = document.createElement('span');
+      tagDay.className = 'tag';
+      tagDay.textContent = (dayOf(p).match(/\[(.*?)\]/) || [0, dayOf(p)])[1];
+      r.querySelector('.info b').after(tagDay);
+    } else if (dayOf(p) !== lastDay) {
+      lastDay = dayOf(p);
+      const h = document.createElement('h3');
+      h.textContent = lastDay;
+      h.style.cssText = 'font-size:1rem;margin:14px 0 4px;color:#1e40af';
+      list.appendChild(h);
+    }
+    list.appendChild(r);
+  });
+  if (found && !found.length) list.appendChild(document.createTextNode('No family matches "' + q.trim() + '". Try part of the name, the place or the phone number.'));
+}
+
+$('search').oninput = renderList;
+
+// ---------- loading: show the list saved on this phone at once, then update it ----------
+const CACHE_KEY = 'carolPeople';
+let loadState = 'loading';
+function setLoadNote(t) { $('loadNote').textContent = t || ''; }
+try {
+  const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+  if (c && Array.isArray(c.people) && c.people.length) {
+    people = c.people;
+    setLoadNote('Updating the list...');
+    renderList();
+  }
+} catch (e) {}
+
+function loadPeople() {
+  fetch(WEB_APP_URL + '?action=people')
+    .then(r => r.json())
+    .then(d => {
+      if (!d.ok) throw new Error(d.error || 'no data');
+      const fresh = d.people || [];
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), people: fresh })); } catch (e) {}
+      // keep any open panel or the map picker as it is; the new list shows once they close
+      const busyPanel = appRow || editRow || !$('picker').hidden;
+      people = fresh;
+      loadState = 'ok';
+      setLoadNote('');
+      if (!busyPanel) renderList();
+    })
+    .catch(() => {
+      loadState = 'failed';
+      setLoadNote(people.length ? 'Could not update the list. Showing the list saved on this phone.' : '');
+      renderList();
+    });
+}
+loadPeople();
+</script>
+</body>
+</html>

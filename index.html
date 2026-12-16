@@ -65,8 +65,8 @@ button:disabled{background:#94a3b8;cursor:default}
 <div class="card">
 <label for="by">Your name (optional)</label>
 <input id="by">
-<div class="small" style="margin-top:8px">Find your family below, then tap <b>Select on Google Maps</b> and move the map until the pin is on the house.
-Or tap <b>Select in Google Maps app</b> to choose it in the Google Maps app.</div>
+<div class="small" style="margin-top:8px">Find your family below, then tap <b>Select Location</b> and move the map until the pin is on the house.
+Or tap <b>Select on Google Map</b> to choose it in the Google Maps app, or <b>Save My Current Location</b> while standing at the house.</div>
 <div id="msg"></div>
 </div>
 
@@ -111,7 +111,7 @@ const $ = id => document.getElementById(id);
 let people = [];
 let currentDay = null;
 let editRow = null;     // row whose "Edit details" panel is open
-let appRow = null;      // row whose "Select in Google Maps app" steps are open
+let appRow = null;      // row whose "Select on Google Map" (Google Maps app) steps are open
 let saving = false;
 
 // ---------- Google Maps loading ----------
@@ -144,7 +144,10 @@ function say(t, type) {
 function getPerson(row) { return people.find(p => String(p.row) === String(row)); }
 function hasPin(p) { return p && p.lat != null && p.lng != null && p.lat !== '' && p.lng !== '' && !isNaN(p.lat) && !isNaN(p.lng); }
 function fmt(n) { return Number(n).toFixed(6); }
-function locks(p) { return p.locks || { map: false, place: false, contact: false }; }
+function locks(p) {
+  // without lock data from the web app (older script or an old saved list), a saved location counts as locked
+  return p.locks || { map: !!p.link, place: false, contact: false };
+}
 function anyLock(p) { const l = locks(p); return l.map || l.place || l.contact; }
 
 // ---------- full-screen picker ----------
@@ -440,10 +443,10 @@ function requestEdit(p) {
 // Phones only give the location on a secure (https) page. A file opened from Downloads is not one.
 function locationBlocked() {
   if (!window.isSecureContext) {
-    say('"My location" only works when this page is opened from its https web link, not from a downloaded file. Use Select on Google Maps instead.', 'err');
+    say('"My location" only works when this page is opened from its https web link, not from a downloaded file. Use Select Location instead.', 'err');
     return true;
   }
-  if (!navigator.geolocation) { say('Location is not available on this phone. Use Select on Google Maps instead.', 'err'); return true; }
+  if (!navigator.geolocation) { say('Location is not available on this phone. Use Select Location instead.', 'err'); return true; }
   return false;
 }
 
@@ -453,7 +456,7 @@ function saveMyLocation(p) {
   say('Getting your location... Stand at the house.');
   navigator.geolocation.getCurrentPosition(pos => {
     const lat = pos.coords.latitude, lng = pos.coords.longitude, acc = Math.round(pos.coords.accuracy);
-    const warn = acc > 30 ? '\n\nThis is not very accurate. "Select on Google Maps" may be better.' : '';
+    const warn = acc > 30 ? '\n\nThis is not very accurate. "Select Location" may be better.' : '';
     if (!confirm('Save this location for ' + p.name + '?\n(Accuracy about ' + acc + ' metres)' + warn)) {
       say('Not saved.');
       return;
@@ -498,11 +501,11 @@ function makeRow(p) {
   const acts = document.createElement('div');
   acts.className = 'acts';
   if (!l.map) {
-    acts.appendChild(button('Select on Google Maps', '', () => openPicker(p)));
-    acts.appendChild(button(appRow === key ? 'Close' : 'Select in Google Maps app', 'grey', () => {
+    acts.appendChild(button('Select Location', '', () => openPicker(p)));
+    acts.appendChild(button(appRow === key ? 'Close' : 'Select on Google Map', 'grey', () => {
       appRow = appRow === key ? null : key; editRow = null; renderList();
     }));
-    acts.appendChild(button('Save my location', 'green', () => saveMyLocation(p)));
+    acts.appendChild(button('Save My Current Location', 'green', () => saveMyLocation(p)));
   }
   if (p.link) acts.appendChild(button('View on Google Maps', 'grey', () => window.open(p.link, '_blank')));
   if (!l.place || !l.contact) acts.appendChild(button(editRow === key ? 'Close' : 'Edit details', 'grey', () => {

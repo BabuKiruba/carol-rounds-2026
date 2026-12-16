@@ -469,22 +469,36 @@ function locationBlocked() {
   return false;
 }
 
-// Waits for an accurate GPS fix (20 m or better) and saves it straight away; a rough fix is never saved
+// Waits for an accurate GPS fix (20 m or better) and saves it straight away.
+// If that fails, the row offers Try again; if the second try also fails, the best fix from both tries is saved.
+const gpsRetry = {};   // row -> best fix from the first, failed try
+
 function saveMyLocation(p) {
   if (locks(p).map) return;
   if (locationBlocked()) return;
+  const key = String(p.row);
+  const earlier = gpsRetry[key];
+  const better = (a, b) => (!a ? b : !b ? a : (b.acc < a.acc ? b : a));
   say('Finding your exact location... Stand at the house, outdoors if you can. This can take up to 30 seconds.');
   accuratePosition(acc => say('Finding your exact location... (accuracy about ' + acc + ' m, need ' + SAVE_GPS_METRES + ' m)'),
                    SAVE_GPS_METRES, SAVE_GPS_WAIT_MS)
+    .catch(e => { if (earlier) return null; throw e; })
     .then(pos => {
-      if (pos.acc > SAVE_GPS_METRES) {
-        say('Not saved: your phone found you only to about ' + pos.acc + ' m, and ' + SAVE_GPS_METRES +
-            ' m is needed. Turn on GPS and Precise location, go outdoors near the house and try again, or use Select Location.', 'err');
+      const best = better(earlier, pos);
+      if (best.acc > SAVE_GPS_METRES && !earlier) {
+        gpsRetry[key] = best;
+        say('Not saved yet: your phone found you only to about ' + best.acc + ' m. Turn on GPS and Precise location, go outdoors near the house, then tap Try again.', 'err');
+        renderList();
         return;
       }
       say('');
-      if (!confirm('Save this location for ' + p.name + '?\n(accurate to about ' + pos.acc + ' m)\nAfter saving it is locked.')) return;
-      saveLocation(p, Number(pos.lat.toFixed(6)), Number(pos.lng.toFixed(6)));
+      const q = best.acc > SAVE_GPS_METRES
+        ? 'Your phone could only find you to about ' + best.acc + ' m.\nSave this best location for ' + p.name + ' anyway?\nAfter saving it is locked.'
+        : 'Save this location for ' + p.name + '?\n(accurate to about ' + best.acc + ' m)\nAfter saving it is locked.';
+      if (!confirm(q)) { if (earlier) gpsRetry[key] = best; return; }
+      delete gpsRetry[key];
+      renderList();
+      saveLocation(p, Number(best.lat.toFixed(6)), Number(best.lng.toFixed(6)));
     })
     .catch(e => say(e.message, 'err'));
 }
@@ -524,7 +538,7 @@ function makeRow(p) {
   acts.className = 'acts';
   if (!l.map) {
     acts.appendChild(button('Select Location', '', () => openPicker(p)));
-    acts.appendChild(button('Save My Current Location', 'green', () => saveMyLocation(p)));
+    acts.appendChild(button(gpsRetry[key] ? 'Try again' : 'Save My Current Location', 'green', () => saveMyLocation(p)));
   }
   if (p.link) acts.appendChild(button('View on Google Maps', 'grey', () => window.open(p.link, '_blank')));
   // details are one form: once saved (place or contact locked), only Request edit is shown until an admin unlocks

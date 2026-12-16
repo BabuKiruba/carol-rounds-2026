@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Carol Rounds 2026 - Admin</title>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;margin:0;background:#f4f6f8;color:#222;padding-bottom:40px}
+.wrap{max-width:640px;margin:auto;padding:0 12px 12px}
+h1{font-size:1.2rem;margin:12px 0}
+h2{font-size:1rem;margin:0;flex:1}
+.card{background:#fff;border-radius:10px;padding:12px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+label{display:block;font-weight:600;margin:8px 0 4px}
+input{width:100%;padding:9px;font-size:1rem;border:1px solid #bbb;border-radius:6px}
+button{padding:8px 11px;font-size:.92rem;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer}
+button.grey{background:#64748b}
+button.green{background:#16a34a}
+button.amber{background:#d97706}
+button.light{background:#e2e8f0;color:#222}
+button.icon{padding:6px 10px;min-width:38px}
+button.wide{width:100%;padding:11px;margin-top:10px}
+button.wa{background:#25d366}
+button:disabled{background:#cbd5e1;color:#64748b;cursor:default}
+button.icon:disabled{background:#f8fafc;color:#cbd5e1}
+a.btn{display:inline-block;padding:8px 11px;border-radius:6px;background:#64748b;color:#fff;text-decoration:none;font-size:.92rem}
+.small{font-size:.88rem;color:#555}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+
+.topbar{position:sticky;top:0;z-index:10;background:#1e293b;color:#fff;padding:10px 12px;margin:0 -12px 12px}
+.topbar .who{font-size:.8rem;color:#cbd5e1}
+.topbar .who a{color:#93c5fd}
+.topbar .active{font-weight:700;margin-top:4px}
+.topbar a.btn{background:#475569}
+.msg{font-size:.92rem;min-height:1.3em;margin-top:6px}
+.msg.ok{color:#86efac}
+.msg.err{color:#fca5a5}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:.8rem}
+.stat{background:#f1f5f9;border-radius:8px;padding:8px;text-align:center}
+.stat b{display:block;font-size:1.2rem}
+
+.q{display:flex;align-items:center;gap:6px;padding:7px 6px;border-bottom:1px solid #e5e7eb}
+.q span{flex:1}
+.q.active{background:#dbeafe;border-radius:6px;font-weight:700}
+.full{background:#fef3c7;color:#92400e;border-radius:6px;padding:7px 9px;margin-top:8px;font-size:.88rem}
+.reach{background:#fef9c3;border-radius:8px;padding:10px;margin-top:8px}
+
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.tabs button{background:#e2e8f0;color:#222}
+.tabs button.on{background:#2563eb;color:#fff}
+.row{border-bottom:1px solid #e5e7eb;padding:10px 4px}
+.row.visited{background:#f0fdf4}
+.row.hold{background:#fefce8}
+.row.active{background:#eff6ff}
+.badge{display:inline-block;font-size:.75rem;padding:2px 7px;border-radius:10px;margin-left:6px;background:#e2e8f0;vertical-align:middle}
+.badge.Visited{background:#bbf7d0}
+.badge.hold{background:#fde68a}
+.badge.next{background:#bfdbfe}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Carol Rounds 2026 - Admin</h1>
+
+<div class="card" id="login">
+<label for="by">Your name</label>
+<input id="by" autocomplete="name">
+<label for="pin">Admin PIN</label>
+<input id="pin" type="password" inputmode="numeric">
+<button type="button" class="wide" id="unlock">Open</button>
+<div id="loginMsg" class="small" style="margin-top:6px"></div>
+</div>
+
+<div id="app" hidden>
+
+<div class="topbar">
+  <div class="who">Admin: <span id="whoName"></span> · <a href="#" id="logout">Log out</a></div>
+  <div id="barActive" class="active">Loading...</div>
+  <div id="barActs" class="acts"></div>
+  <div id="msg" class="msg"></div>
+</div>
+
+<div class="card">
+  <div class="stats">
+    <div class="stat"><b id="sTotal">0</b>Families</div>
+    <div class="stat"><b id="sVis">0</b>Completed</div>
+    <div class="stat"><b id="sPend">0</b>Pending</div>
+    <div class="stat"><b id="sHold">0</b>On hold</div>
+    <div class="stat"><b id="sNext">0</b>In Next list</div>
+    <div class="stat"><b id="sLoc">0</b>With location</div>
+  </div>
+  <div id="days" class="small" style="margin-top:10px"></div>
+  <div id="unmatched" class="small" style="color:#b91c1c;margin-top:6px"></div>
+</div>
+
+<div class="card">
+  <div class="head">
+    <h2 id="queueTitle">Next list</h2>
+  </div>
+  <div id="queue" class="small"></div>
+  <div id="queueFull" class="full" hidden></div>
+  <div id="where" class="small" style="margin-top:6px"></div>
+  <div id="reach" class="reach" hidden>
+    <div id="reachText"></div>
+    <div class="acts">
+      <button type="button" class="green" id="reachYes">Yes, completed</button>
+      <button type="button" class="grey" id="reachNo">No, keep active</button>
+    </div>
+  </div>
+  <button type="button" class="wa wide" id="shareNext" disabled>Share Next list to WhatsApp</button>
+</div>
+
+<div class="card">
+  <div id="tabs" class="tabs"></div>
+  <input id="search" type="search" placeholder="Search: name, place, phone or S.No">
+  <div id="list" style="margin-top:8px">Loading...</div>
+</div>
+
+<div class="card">
+  <div class="head">
+    <h2 id="tripTitle">Trip</h2>
+    <button type="button" class="light" id="tripClear" hidden>Clear</button>
+  </div>
+  <div id="trip" class="small"></div>
+  <button type="button" class="green wide" id="tripOpen" hidden>Open trip in Google Maps</button>
+</div>
+
+</div>
+</div>
+
+<script>
+// >>> Same Web app URL as the member page <<<
+const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbynN59_qtNR-2iS1f-lW5ZD2T_yI8vGmklbmGEBG9eaN9qFvaF6nvU_BOlcitUApZVVWA/exec';
+const REACH_METRES = 50;  // distance from a family's pin that counts as "reached"
+const NEXT_LIMIT = 5;     // keep in step with the web app
+const TRIP_MAX = 10;
+const HOLD_VISITS = 3;    // keep in step with the web app
+
+const $ = id => document.getElementById(id);
+let PIN = '';
+let people = [];
+let currentDay = null;
+let trip = [];
+let promptedRow = null;   // family already asked "completed?" on this page
+let myPos = null;
+let busy = false;         // a save is running
+
+const store = {
+  get: (k, s) => { try { return (s ? sessionStorage : localStorage).getItem(k) || ''; } catch (e) { return ''; } },
+  set: (k, v, s) => { try { (s ? sessionStorage : localStorage).setItem(k, v); } catch (e) {} },
+  del: (k, s) => { try { (s ? sessionStorage : localStorage).removeItem(k); } catch (e) {} }
+};
+try { trip = JSON.parse(store.get('carolTrip') || '[]'); } catch (e) { trip = []; }
+
+// Fast loading: the list starts loading as soon as the page opens (while the PIN is typed),
+// and a copy kept on this phone is shown at once
+const PEOPLE_KEY = 'carolPeopleAdmin';
+let firstFetch = callServer(WEB_APP_URL + '?action=people').catch(e => ({ ok: false, error: e.message }));
+let cachedPeople = null;
+try { const c = JSON.parse(store.get(PEOPLE_KEY) || 'null'); if (c && Array.isArray(c.people)) cachedPeople = c.people; } catch (e) {}
+$('by').value = store.get('carolAdminName');
+
+const LABEL = {
+  visited: 'marked Completed',
+  hold: 'put On hold',
+  pending: 'reset to Pending',
+  queue: 'added to the Next list',
+  unqueue: 'removed from the Next list',
+  move: 'moved in the Next list'
+};
+
+function say(text, type) {
+  const m = $('msg');
+  m.textContent = text || '';
+  m.className = 'msg' + (type ? ' ' + type : '');
+}
+
+async function callServer(url, opts) {
+  const r = await fetch(url, opts);
+  const text = await r.text();
+  try { return JSON.parse(text); }
+  catch (e) { throw new Error('the web app did not reply with data (HTTP ' + r.status + ').'); }
+}
+
+// ----- login and loading -----
+async function login(pin, quiet) {
+  try {
+    const d = await callServer(WEB_APP_URL + '?action=checkpin&pin=' + encodeURIComponent(pin));
+    if (!d.ok) { if (!quiet) $('loginMsg').textContent = 'Wrong PIN.'; store.del('carolPin', true); return; }
+  } catch (e) {
+    $('loginMsg').textContent = 'Could not reach the web app: ' + e.message;
+    return;
+  }
+  PIN = pin;
+  store.set('carolPin', pin, true);   // kept until this browser tab is closed, so coming back from WhatsApp needs no PIN
+  $('whoName').textContent = $('by').value.trim();
+  $('login').hidden = true;
+  $('app').hidden = false;
+  if (cachedPeople && !people.length) { people = cachedPeople; render(); say('Updating the list...', ''); }
+  startLocation();
+  await load(false);
+}
+
+$('unlock').onclick = () => {
+  const name = $('by').value.trim();
+  const pin = $('pin').value.trim();
+  if (!name) { $('loginMsg').textContent = 'Enter your name.'; $('by').focus(); return; }
+  if (!pin) { $('loginMsg').textContent = 'Enter the PIN.'; $('pin').focus(); return; }
+  store.set('carolAdminName', name);
+  login(pin, false);
+};
+$('pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('unlock').click(); });
+$('logout').onclick = e => {
+  e.preventDefault();
+  store.del('carolPin', true);
+  location.reload();
+};
+if (store.get('carolPin', true) && $('by').value.trim()) login(store.get('carolPin', true), true);
+
+// Refresh when the page comes back into view (other admins' changes), not on a timer
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && PIN && !busy) load(true);
+});
+
+async function load(quiet) {
+  try {
+    const pending = firstFetch;
+    firstFetch = null;
+    const d = pending ? await pending : await callServer(WEB_APP_URL + '?action=people');
+    if (!d.ok) throw new Error(d.error || 'could not load families.');
+    if (busy) return;   // a save started meanwhile; its own result is on screen
+    people = d.people || [];
+    store.set(PEOPLE_KEY, JSON.stringify({ at: Date.now(), people: people }));
+    if ($('msg').textContent === 'Updating the list...') say('');
+    const um = d.unmatched || [];
+    $('unmatched').textContent = um.length ? 'Saved records with no matching family in the list (kept, check the Google Map tab): ' + um.join(', ') : '';
+    const serverOk = people.length === 0 || ('queue' in people[0] && !!d.summary && 'days' in d.summary);
+    if (!serverOk) say('The web app is still on the old script. Deploy the latest script, then reload this page.', 'err');
+    trip = trip.filter(r => people.some(p => p.row === r));
+    saveTrip();
+    render();
+  } catch (e) {
+    if (!quiet) say((people.length ? 'Could not update the list (showing the copy saved on this phone): ' : 'Could not load families: ') + e.message, 'err');
+  }
+}
+
+// ----- helpers -----
+function queued() { return people.filter(p => p.queue > 0).sort((a, b) => a.queue - b.queue); }
+function activeFamily() { return queued()[0] || null; }
+function suggestedFamily() { return people.find(p => p.status === 'Pending' && !(p.queue > 0)) || null; }
+function queueFull() { return queued().length >= NEXT_LIMIT; }
+function hasPin(p) { return !!p && p.lat != null && p.lng != null && !isNaN(p.lat) && !isNaN(p.lng); }
+function mapUrlOf(p) {
+  if (hasPin(p)) return 'https://www.google.com/maps?q=' + Number(p.lat).toFixed(6) + ',' + Number(p.lng).toFixed(6);
+  return p.link || '';
+}
+function distance(lat1, lng1, lat2, lng2) {
+  const R = 6371000, toRad = x => x * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1);
+  const h = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+          + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+function btn(label, cls, fn, disabled, title) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = cls || '';
+  b.textContent = label;
+  if (title) {
+    b.title = title;
+    if (/icon/.test(cls || '') || /✕/.test(label)) b.setAttribute('aria-label', title);  // symbol buttons need a spoken name
+  }
+  b.onclick = fn;
+  b.disabled = !!disabled || busy;
+  return b;
+}
+function linkBtn(label, href) {
+  const a = document.createElement('a');
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.className = 'btn';
+  a.textContent = label;
+  return a;
+}
+
+// ----- rendering -----
+function render() {
+  const cnt = st => people.filter(p => p.status === st).length;
+  $('sTotal').textContent = people.length;
+  $('sVis').textContent = cnt('Visited');
+  $('sHold').textContent = cnt('On hold');
+  $('sPend').textContent = people.length - cnt('Visited') - cnt('On hold');
+  $('sNext').textContent = queued().length;
+  $('sLoc').textContent = people.filter(hasPin).length;
+  const days = [], byDay = {};
+  people.forEach(p => {
+    const k = p.day || 'No date';
+    if (!byDay[k]) { byDay[k] = { day: k, done: 0, total: 0 }; days.push(byDay[k]); }
+    byDay[k].total++;
+    if (p.status === 'Visited') byDay[k].done++;
+  });
+  $('days').textContent = days.map(d => d.day + ': ' + d.done + ' of ' + d.total + ' completed').join('  |  ');
+  renderBar();
+  renderQueue();
+  renderTabs();
+  renderList();
+  renderTrip();
+}
+
+function renderBar() {
+  const a = activeFamily();
+  const box = $('barActive');
+  const acts = $('barActs');
+  acts.innerHTML = '';
+  if (!a) {
+    const s = suggestedFamily();
+    box.textContent = s ? 'No family is active. Suggested next: ' + s.sno + '. ' + s.name + ' (press Next on it).' : 'No families left to visit.';
+    return;
+  }
+  box.textContent = 'Active now: ' + a.sno + '. ' + a.name + (a.place ? '  ·  ' + a.place : '') + (a.day ? '  ·  ' + a.day : '');
+  acts.appendChild(btn('Complete', 'green', () => markComplete(a)));
+  acts.appendChild(btn('On hold', 'amber', () => markHold(a)));
+  const u = mapUrlOf(a);
+  if (u) acts.appendChild(linkBtn('Map', u));
+}
+
+function renderQueue() {
+  const q = queued();
+  $('queueTitle').textContent = 'Next list (' + q.length + ' of ' + NEXT_LIMIT + ')';
+  const box = $('queue');
+  box.innerHTML = '';
+  if (!q.length) box.textContent = 'Empty. Press Next on a family below. The top family is the active one.';
+  q.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'q' + (i === 0 ? ' active' : '');
+    const t = document.createElement('span');
+    t.textContent = (i + 1) + '. ' + p.name + (p.day ? '  (' + p.day + ')' : '');
+    d.appendChild(t);
+    d.appendChild(btn('↑', 'light icon', () => send(p, 'move', -1), i === 0, 'Move ' + p.name + ' up'));
+    d.appendChild(btn('↓', 'light icon', () => send(p, 'move', 1), i === q.length - 1, 'Move ' + p.name + ' down'));
+    d.appendChild(btn('✕', 'light icon', () => send(p, 'unqueue'), false, 'Remove ' + p.name + ' from the Next list'));
+    box.appendChild(d);
+  });
+  $('queueFull').hidden = !queueFull();
+  $('queueFull').textContent = 'The list is full. Remove a family with ✕ to add another.';
+
+  const list = shareList();
+  $('shareNext').disabled = !list.length;
+  $('shareNext').textContent = q.length || !list.length ? 'Share Next list to WhatsApp' : 'Share suggested next to WhatsApp';
+  checkArrival(false);
+}
+
+function renderTabs() {
+  const days = [];
+  people.forEach(p => { if (p.day && days.indexOf(p.day) === -1) days.push(p.day); });
+  if (!currentDay || days.indexOf(currentDay) === -1) currentDay = days[0] || null;
+  const box = $('tabs');
+  box.innerHTML = '';
+  days.forEach(d => {
+    const fam = people.filter(p => p.day === d);
+    const done = fam.filter(p => p.status === 'Visited').length;
+    const m = d.match(/\[(.*?)\]/);
+    const b = btn((m ? m[1] : d) + '  ' + done + '/' + fam.length, d === currentDay ? 'on' : '', () => { currentDay = d; render(); });
+    b.disabled = false;
+    box.appendChild(b);
+  });
+}
+
+// ----- search (same as the member page): any words, any order, small typos allowed
+function norm(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9ऀ-෿]+/g, ' ').trim();
+}
+// Edit distance with swapped letters counted as one change ("jospeh" -> "joseph")
+function typoDistance(a, b) {
+  const d = [];
+  for (let i = 0; i <= a.length; i++) { d[i] = [i]; }
+  for (let j = 0; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+// Score of one family for the search words; 0 means no match
+function matchScore(p, words) {
+  const name = norm(p.name), text = norm([p.name, p.place, p.day].join(' '));
+  const tokens = text.split(' '), phone = String(p.contact || '').replace(/\D/g, '');
+  let score = 0;
+  for (const w of words) {
+    let s = 0;
+    if (/^\d+$/.test(w)) {
+      if (w === String(p.sno)) s = 3;                          // S.No
+      else if (w.length >= 3 && phone.indexOf(w) !== -1) s = 3; // part of the phone number
+      else if (tokens.indexOf(w) !== -1) s = 1;                // a number in the place or day
+    } else if (tokens.some(t => t.indexOf(w) === 0)) s = 3;    // start of a word
+    else if (text.replace(/ /g, '').indexOf(w) !== -1) s = 2;   // inside a word, or words typed together
+    else if (w.length >= 4) {
+      const tol = w.length >= 7 ? 2 : 1;
+      if (tokens.some(t => typoDistance(w, t) <= tol || (t.length > w.length && typoDistance(w, t.slice(0, w.length)) <= tol))) s = 1;
+    }
+    if (!s) return 0;
+    score += s;
+  }
+  if (name.indexOf(words.join(' ')) === 0) score += 2;          // name starts with what was typed
+  return score;
+}
+function searchPeople(q) {
+  const words = norm(q).split(' ').filter(Boolean);
+  if (!words.length) return null;
+  return people.map((p, i) => ({ p: p, i: i, s: matchScore(p, words) }))
+    .filter(x => x.s > 0)
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map(x => x.p);
+}
+
+function renderList() {
+  const list = $('list');
+  list.innerHTML = '';
+  // a search looks through every day; otherwise the chosen day is shown
+  const found = searchPeople($('search').value);
+  const shown = found || people.filter(p => p.day === currentDay);
+  shown.forEach(p => list.appendChild(rowFor(p, !!found)));
+  if (!shown.length) list.textContent = 'No families match.';
+}
+
+function rowFor(p, showDay) {
+  const a = activeFamily();
+  const isVisited = p.status === 'Visited';
+  const isHold = p.status === 'On hold';
+  const row = document.createElement('div');
+  row.className = 'row' + (isVisited ? ' visited' : isHold ? ' hold' : '') + (a && a.row === p.row ? ' active' : '');
+
+  const head = document.createElement('div');
+  const b = document.createElement('b');
+  b.textContent = p.sno + '. ' + p.name;
+  head.appendChild(b);
+  const badge = (text, cls) => { const s = document.createElement('span'); s.className = 'badge ' + cls; s.textContent = text; head.appendChild(s); };
+  badge(isVisited ? 'Completed' : isHold ? 'On hold' + (p.hold ? ' ' + p.hold + '/' + HOLD_VISITS : '') : 'Pending', isVisited ? 'Visited' : isHold ? 'hold' : '');
+  if (p.queue > 0) badge(p.queue === 1 ? 'Active' : 'Next #' + p.queue, 'next');
+  row.appendChild(head);
+
+  const det = document.createElement('div');
+  det.className = 'small';
+  det.textContent = (showDay && p.day ? p.day + '   ' : '') + 'Place: ' + (p.place || '-') + '   Contact: ' + (p.contact || '-')
+    + (hasPin(p) ? '' : '   No location yet');
+  row.appendChild(det);
+
+  const acts = document.createElement('div');
+  acts.className = 'acts';
+  if (!isVisited) {
+    if (p.queue > 0) acts.appendChild(btn('Remove from Next', 'grey', () => send(p, 'unqueue')));
+    else acts.appendChild(btn('Next', '', () => send(p, 'queue'), queueFull(), queueFull() ? 'The Next list is full' : ''));
+    acts.appendChild(btn('Complete', 'green', () => markComplete(p)));
+    if (isHold) acts.appendChild(btn('Reset to pending', 'grey', () => send(p, 'pending')));
+    else acts.appendChild(btn('On hold', 'amber', () => markHold(p)));
+  } else {
+    acts.appendChild(btn('Undo complete', 'grey', () => { if (confirm('Set ' + p.name + ' back to Pending?')) send(p, 'pending'); }));
+  }
+  const u = mapUrlOf(p);
+  if (u) acts.appendChild(linkBtn('Map', u));
+  if (hasPin(p)) {
+    const ti = trip.indexOf(p.row);
+    if (ti >= 0) acts.appendChild(btn('In trip #' + (ti + 1) + ' ✕', 'light', () => toggleTrip(p.row), false, 'Remove ' + p.name + ' from the trip'));
+    else acts.appendChild(btn('+ Trip', 'light', () => toggleTrip(p.row), trip.length >= TRIP_MAX, 'Add ' + p.name + ' to the trip'));
+  }
+  row.appendChild(acts);
+  return row;
+}
+
+function renderTrip() {
+  const box = $('trip');
+  box.innerHTML = '';
+  $('tripTitle').textContent = 'Trip (' + trip.length + ' of ' + TRIP_MAX + ')';
+  $('tripClear').hidden = !trip.length;
+  $('tripOpen').hidden = !trip.length;
+  if (!trip.length) {
+    box.textContent = 'Press "+ Trip" on families with a location. They open in Google Maps as directions, in this order.';
+    return;
+  }
+  const stops = tripStops();
+  stops.forEach((p, i) => {
+    const line = document.createElement('div');
+    line.className = 'q';
+    const t = document.createElement('span');
+    t.textContent = (i + 1) + '. ' + p.sno + '. ' + p.name;
+    line.appendChild(t);
+    line.appendChild(btn('↑', 'grey icon', () => moveTrip(i, -1), i === 0, 'Move ' + p.name + ' up in the trip'));
+    line.appendChild(btn('↓', 'grey icon', () => moveTrip(i, 1), i === stops.length - 1, 'Move ' + p.name + ' down in the trip'));
+    line.appendChild(btn('✕', 'grey icon', () => toggleTrip(p.row), false, 'Remove ' + p.name + ' from the trip'));
+    box.appendChild(line);
+  });
+  $('tripOpen').disabled = !stops.some(hasPin);
+}
+
+// ----- actions -----
+function markComplete(p) {
+  if (!confirm('Mark ' + p.name + ' as Completed?')) return;
+  send(p, 'visited');
+}
+function markHold(p) {
+  if (!confirm(p.name + ' will go On hold' + (p.queue > 0 ? ' and leave the Next list' : '') + '. Continue?')) return;
+  send(p, 'hold');
+}
+
+// Same rules as the web app, applied on the page at once so the screen updates before the server replies
+function applyLocal(p, op, dir) {
+  if (op === 'queue') { p.queue = queued().length + 1; if (p.status !== 'Visited') p.status = 'Pending'; p.hold = 0; }
+  else if (op === 'unqueue') { p.queue = 0; }
+  else if (op === 'move') {
+    const other = queued().find(r => r.queue === p.queue + dir);
+    if (other) { other.queue = p.queue; p.queue += dir; }
+  }
+  else if (op === 'visited') {
+    p.status = 'Visited'; p.queue = 0; p.hold = 0;
+    people.forEach(r => {
+      if (r !== p && r.status === 'On hold') {
+        r.hold += 1;
+        if (r.hold >= HOLD_VISITS) { r.status = 'Pending'; r.hold = 0; }
+      }
+    });
+  }
+  else if (op === 'hold') { p.status = 'On hold'; p.queue = 0; p.hold = 0; }
+  else if (op === 'pending') { p.status = 'Pending'; p.queue = 0; p.hold = 0; }
+  queued().forEach((r, i) => { r.queue = i + 1; });
+}
+
+async function send(p, op, dir) {
+  if (busy) return;
+  const by = $('by').value.trim() || store.get('carolAdminName');
+  const before = people.map(r => ({ row: r.row, status: r.status, queue: r.queue, hold: r.hold }));
+  applyLocal(p, op, dir);
+  busy = true;
+  say(p.name + ' ' + LABEL[op] + '...', '');
+  render();
+
+  try {
+    const d = await callServer(WEB_APP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'visit', pin: PIN, row: p.row, op: op, dir: dir || 0, notes: '', by: by })
+    });
+    if (!d.ok) throw new Error(d.error === 'Unknown action' && op === 'move'
+      ? 'the web app is on an older script. Deploy the latest script to move families in the Next list.'
+      : d.error || 'the web app returned no reason');
+    say(p.name + ' ' + LABEL[op] + '.', 'ok');
+  } catch (e) {
+    // put the screen back the way the sheet has it
+    before.forEach(s => { const r = people.find(x => x.row === s.row); if (r) Object.assign(r, s); });
+    say('Not saved: ' + e.message, 'err');
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
+$('reachYes').onclick = () => {
+  const a = activeFamily();
+  $('reach').hidden = true;
+  if (a) send(a, 'visited');
+};
+$('reachNo').onclick = () => {
+  $('reach').hidden = true;
+  const a = activeFamily();
+  if (a) say(a.name + ' stays active.', '');
+};
+
+// ----- arrival detection (admin phone GPS) -----
+function startLocation() {
+  if (!navigator.geolocation || !window.isSecureContext) {
+    $('where').textContent = 'Arrival is not detected on this phone (it needs location on an https page). Use Complete and On hold.';
+    return;
+  }
+  navigator.geolocation.watchPosition(
+    pos => { myPos = pos.coords; checkArrival(true); },
+    () => { $('where').textContent = 'Location is off or blocked. Allow location for this page to detect arrival.'; },
+    { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 }
+  );
+}
+
+function checkArrival(fromGps) {
+  const a = activeFamily();
+  if (!a) { $('where').textContent = ''; $('reach').hidden = true; return; }
+  if (!hasPin(a)) { $('where').textContent = a.name + ' has no saved location, so arrival cannot be detected.'; return; }
+  if (!myPos) return;
+  const d = Math.round(distance(myPos.latitude, myPos.longitude, Number(a.lat), Number(a.lng)));
+  $('where').textContent = 'You are about ' + (d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d + ' m') + ' from ' + a.name + "'s house.";
+  if (fromGps && d <= REACH_METRES && promptedRow !== a.row) {
+    promptedRow = a.row;
+    $('reachText').textContent = 'You have reached ' + a.name + "'s house. Is the visit completed?";
+    $('reach').hidden = false;
+  }
+}
+
+// ----- trip -----
+function saveTrip() { store.set('carolTrip', JSON.stringify(trip)); }
+function tripStops() { return trip.map(r => people.find(p => p.row === r)).filter(Boolean); }
+
+function toggleTrip(row) {
+  const i = trip.indexOf(row);
+  if (i >= 0) trip.splice(i, 1);
+  else {
+    if (trip.length >= TRIP_MAX) { say('A trip can have up to ' + TRIP_MAX + ' families.', 'err'); return; }
+    trip.push(row);
+  }
+  saveTrip();
+  render();
+}
+
+function moveTrip(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= trip.length) return;
+  const tmp = trip[i]; trip[i] = trip[j]; trip[j] = tmp;
+  saveTrip();
+  render();
+}
+
+// Google Maps directions: last family is the destination, the others are waypoints in order
+function tripUrl(stops) {
+  const pts = stops.map(p => Number(p.lat).toFixed(6) + ',' + Number(p.lng).toFixed(6));
+  let url = 'https://www.google.com/maps/dir/?api=1&destination=' + pts[pts.length - 1] + '&travelmode=driving';
+  if (pts.length > 1) url += '&waypoints=' + pts.slice(0, -1).join('|');
+  return url;
+}
+
+$('tripOpen').onclick = () => {
+  const usable = tripStops().filter(hasPin);
+  if (usable.length) window.open(tripUrl(usable), '_blank');
+};
+$('tripClear').onclick = () => { trip = []; saveTrip(); render(); };
+
+// ----- WhatsApp share -----
+function shareList() {
+  const q = queued();
+  if (q.length) return q;
+  const s = suggestedFamily();
+  return s ? [s] : [];
+}
+
+// WhatsApp: *text* is bold. Each family is its own block, with a blank line and a divider between families.
+function buildMessage(list) {
+  const blocks = list.map((p, i) => {
+    const lines = ['*' + (i === 0 ? 'Now' : 'Next ' + i) + ': ' + p.name + '*'];
+    if (p.day) lines.push('Day: ' + p.day + ', S.No ' + p.sno);
+    if (p.place) lines.push('Place: ' + p.place);
+    if (p.contact) lines.push('Contact: ' + p.contact);
+    lines.push('Map: ' + (mapUrlOf(p) || 'location not added yet'));
+    return lines.join('\n');
+  });
+  return '*Carol Rounds 2026 - Next visit*\n\n' + blocks.join('\n\n------------------------------\n\n');
+}
+
+// Opens WhatsApp in a new tab so this page (and the PIN) stays open
+$('shareNext').onclick = () => {
+  const list = shareList();
+  if (!list.length) return;
+  say('Opening WhatsApp with ' + plural(list.length, 'family', 'families') + '.', '');
+  window.open('https://wa.me/?text=' + encodeURIComponent(buildMessage(list)), '_blank');
+};
+
+$('search').oninput = () => renderList();
+</script>
+</body>
+</html>

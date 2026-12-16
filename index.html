@@ -223,7 +223,7 @@ $('pkMe').onclick = () => {
 // ---------- accurate GPS ----------
 const GPS_GOOD_METRES = 15;    // map "My location": stop waiting once the phone is this accurate
 const GPS_WAIT_MS = 12000;     // otherwise use the best fix after this long
-const SAVE_GPS_METRES = 10;    // Save My Current Location saves only a fix at least this accurate
+const SAVE_GPS_METRES = 20;    // Save My Current Location saves only a fix at least this accurate
 const SAVE_GPS_WAIT_MS = 30000; // and waits this long for it
 
 // Watches the phone's location for a few seconds and keeps the most accurate reading
@@ -469,7 +469,7 @@ function locationBlocked() {
   return false;
 }
 
-// Waits for an accurate GPS fix (10 m or better) and saves it straight away; a rough fix is never saved
+// Waits for an accurate GPS fix (20 m or better) and saves it straight away; a rough fix is never saved
 function saveMyLocation(p) {
   if (locks(p).map) return;
   if (locationBlocked()) return;

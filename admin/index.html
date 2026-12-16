@@ -48,6 +48,10 @@ a.btn{display:inline-block;padding:8px 11px;border-radius:6px;background:#64748b
 .q.active{background:#dbeafe;border-radius:6px;font-weight:700}
 .full{background:#fef3c7;color:#92400e;border-radius:6px;padding:7px 9px;margin-top:8px;font-size:.88rem}
 .reach{background:#fef9c3;border-radius:8px;padding:10px;margin-top:8px}
+#reqCard{border-left:4px solid #d97706}
+.req{padding:8px 0;border-bottom:1px solid #e5e7eb}
+.req:last-child{border-bottom:0}
+.badge.lock{background:#e0e7ff}
 
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .tabs button{background:#e2e8f0;color:#222}
@@ -82,6 +86,11 @@ a.btn{display:inline-block;padding:8px 11px;border-radius:6px;background:#64748b
   <div id="barActive" class="active">Loading...</div>
   <div id="barActs" class="acts"></div>
   <div id="msg" class="msg"></div>
+</div>
+
+<div class="card" id="reqCard" hidden>
+  <div class="head"><h2 id="reqTitle">Edit requests</h2></div>
+  <div id="reqs" class="small"></div>
 </div>
 
 <div class="card">
@@ -170,7 +179,10 @@ const LABEL = {
   pending: 'reset to Pending',
   queue: 'added to the Next list',
   unqueue: 'removed from the Next list',
-  move: 'moved in the Next list'
+  move: 'moved in the Next list',
+  unlock: 'unlocked for editing (map, place and contact)',
+  lock: 'locked (map, place and contact)',
+  dismiss: 'edit request dismissed'
 };
 
 function say(text, type) {
@@ -307,11 +319,45 @@ function render() {
     if (p.status === 'Visited') byDay[k].done++;
   });
   $('days').textContent = days.map(d => d.day + ': ' + d.done + ' of ' + d.total + ' completed').join('  |  ');
+  renderRequests();
   renderBar();
   renderQueue();
   renderTabs();
   renderList();
   renderTrip();
+}
+
+function locksOf(p) { return p.locks || { map: false, place: false, contact: false }; }
+function lockedParts(p) {
+  const l = locksOf(p);
+  return [l.map ? 'Map' : '', l.place ? 'Place' : '', l.contact ? 'Contact' : ''].filter(Boolean);
+}
+
+// Members' requests to unlock a family, oldest first
+function renderRequests() {
+  const reqs = people.filter(p => p.request);
+  $('reqCard').hidden = !reqs.length;
+  $('reqTitle').textContent = 'Edit requests (' + reqs.length + ')';
+  const box = $('reqs');
+  box.innerHTML = '';
+  reqs.forEach(p => {
+    const d = document.createElement('div');
+    d.className = 'req';
+    const t = document.createElement('div');
+    const b = document.createElement('b');
+    b.textContent = p.sno + '. ' + p.name + (p.day ? '  (' + p.day + ')' : '');
+    t.appendChild(b);
+    const why = document.createElement('div');
+    why.textContent = '"' + p.request + '"' + (p.requestBy ? ' - ' + p.requestBy : '') + (p.requestAt ? ', ' + p.requestAt : '');
+    t.appendChild(why);
+    d.appendChild(t);
+    const a = document.createElement('div');
+    a.className = 'acts';
+    a.appendChild(btn('Unlock', 'green', () => send(p, 'unlock')));
+    a.appendChild(btn('Dismiss', 'grey', () => send(p, 'dismiss')));
+    d.appendChild(a);
+    box.appendChild(d);
+  });
 }
 
 function renderBar() {
@@ -448,6 +494,8 @@ function rowFor(p, showDay) {
   const badge = (text, cls) => { const s = document.createElement('span'); s.className = 'badge ' + cls; s.textContent = text; head.appendChild(s); };
   badge(isVisited ? 'Completed' : isHold ? 'On hold' + (p.hold ? ' ' + p.hold + '/' + HOLD_VISITS : '') : 'Pending', isVisited ? 'Visited' : isHold ? 'hold' : '');
   if (p.queue > 0) badge(p.queue === 1 ? 'Active' : 'Next #' + p.queue, 'next');
+  const lp = lockedParts(p);
+  if (lp.length) badge('🔒 ' + lp.join(', '), 'lock');
   row.appendChild(head);
 
   const det = document.createElement('div');
@@ -469,6 +517,8 @@ function rowFor(p, showDay) {
   }
   const u = mapUrlOf(p);
   if (u) acts.appendChild(linkBtn('Map', u));
+  if (lockedParts(p).length) acts.appendChild(btn('Unlock', 'light', () => send(p, 'unlock'), false, 'Unlock map, place and contact of ' + p.name + ' for editing'));
+  else if (hasPin(p)) acts.appendChild(btn('Lock', 'light', () => send(p, 'lock'), false, 'Lock map, place and contact of ' + p.name));
   if (hasPin(p)) {
     const ti = trip.indexOf(p.row);
     if (ti >= 0) acts.appendChild(btn('In trip #' + (ti + 1) + ' ✕', 'light', () => toggleTrip(p.row), false, 'Remove ' + p.name + ' from the trip'));
@@ -532,13 +582,15 @@ function applyLocal(p, op, dir) {
   }
   else if (op === 'hold') { p.status = 'On hold'; p.queue = 0; p.hold = 0; }
   else if (op === 'pending') { p.status = 'Pending'; p.queue = 0; p.hold = 0; }
+  else if (op === 'unlock' || op === 'lock') { const v = op === 'lock'; p.locks = { map: v, place: v, contact: v }; p.request = ''; }
+  else if (op === 'dismiss') { p.request = ''; }
   queued().forEach((r, i) => { r.queue = i + 1; });
 }
 
 async function send(p, op, dir) {
   if (busy) return;
   const by = $('by').value.trim() || store.get('carolAdminName');
-  const before = people.map(r => ({ row: r.row, status: r.status, queue: r.queue, hold: r.hold }));
+  const before = people.map(r => ({ row: r.row, status: r.status, queue: r.queue, hold: r.hold, locks: r.locks, request: r.request }));
   applyLocal(p, op, dir);
   busy = true;
   say(p.name + ' ' + LABEL[op] + '...', '');
@@ -550,8 +602,8 @@ async function send(p, op, dir) {
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: 'visit', pin: PIN, row: p.row, op: op, dir: dir || 0, notes: '', by: by })
     });
-    if (!d.ok) throw new Error(d.error === 'Unknown action' && op === 'move'
-      ? 'the web app is on an older script. Deploy the latest script to move families in the Next list.'
+    if (!d.ok) throw new Error(d.error === 'Unknown action' && ['move', 'unlock', 'lock', 'dismiss'].indexOf(op) >= 0
+      ? 'the web app is on an older script. Deploy the latest script first.'
       : d.error || 'the web app returned no reason');
     say(p.name + ' ' + LABEL[op] + '.', 'ok');
   } catch (e) {

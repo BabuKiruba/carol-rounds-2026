@@ -30,6 +30,7 @@ button:disabled{background:#94a3b8;cursor:default}
 .acts button{margin:0}
 .panel{margin-top:8px;padding:10px;background:#f8fafc;border-radius:6px;font-size:.92rem}
 .panel input{margin:6px 0}
+.panel input:disabled{background:#f1f5f9;color:#555}
 .panel ol{margin:4px 0 8px;padding-left:20px}
 .panel li{margin:3px 0}
 .tag{display:inline-block;font-size:.75rem;padding:2px 6px;border-radius:4px;background:#e2e8f0;margin-left:4px}
@@ -143,10 +144,13 @@ function say(t, type) {
 function getPerson(row) { return people.find(p => String(p.row) === String(row)); }
 function hasPin(p) { return p && p.lat != null && p.lng != null && p.lat !== '' && p.lng !== '' && !isNaN(p.lat) && !isNaN(p.lng); }
 function fmt(n) { return Number(n).toFixed(6); }
+function locks(p) { return p.locks || { map: false, place: false, contact: false }; }
+function anyLock(p) { const l = locks(p); return l.map || l.place || l.contact; }
 
 // ---------- full-screen picker ----------
 // start: {lat, lng} to open at (for example from a Google Maps link); note: text shown above Save
 function openPicker(p, start, note) {
+  if (locks(p).map) { say(p.name + "'s location is saved and locked. Tap Request edit to ask an admin to unlock it.", 'err'); return; }
   if (!mapsReady) { say('Google Maps has not loaded yet. Check your connection, wait a moment and try again.', 'err'); return; }
   pkFor = p;
   $('picker').hidden = false;
@@ -384,29 +388,53 @@ function saveLocation(p, lat, lng, done) {
   say('Saving location for ' + p.name + '...');
   post({ action: 'member', row: p.row, lat: lat, lng: lng })
     .then(d => {
-      if (!d.ok) { say(d.error || 'Could not save.', 'err'); return; }
+      if (!d.ok) { say(d.error || 'Could not save.', 'err'); if (d.locked) { if (done) done(); loadPeople(); } return; }
       p.lat = lat; p.lng = lng;
       p.link = 'https://www.google.com/maps?q=' + lat + ',' + lng;
+      p.locks = Object.assign({}, locks(p), { map: true });
       appRow = null;
       if (done) done();
-      say('Location saved for ' + p.name + '. Thank you!', 'ok');
+      say('Location saved and locked for ' + p.name + '. Thank you!', 'ok');
       renderList();
     })
     .catch(() => say('Could not save. Check your connection and try again.', 'err'))
     .finally(() => { saving = false; updatePickerInfo(); });
 }
 
+// Only the parts that changed are sent; each part saved is locked
 function saveDetails(p, place, contact) {
+  const body = { action: 'member', row: p.row };
+  if (place && place !== (p.place || '') && !locks(p).place) body.place = place;
+  if (contact && contact !== (p.contact || '') && !locks(p).contact) body.contact = contact;
+  if (!body.place && !body.contact) { say('Nothing changed.', ''); return; }
   say('Saving details...');
-  post({ action: 'member', row: p.row, place: place, contact: contact })
+  post(body)
     .then(d => {
-      if (!d.ok) { say(d.error || 'Could not save.', 'err'); return; }
-      if (place) p.place = place;
-      if (contact) p.contact = contact;
-      say('Details saved for ' + p.name + '.', 'ok');
+      if (!d.ok) { say(d.error || 'Could not save.', 'err'); if (d.locked) loadPeople(); return; }
+      const l = Object.assign({}, locks(p));
+      if (body.place) { p.place = body.place; l.place = true; }
+      if (body.contact) { p.contact = body.contact; l.contact = true; }
+      p.locks = l;
+      editRow = null;
+      say('Saved and locked for ' + p.name + ': ' + [body.place ? 'place' : '', body.contact ? 'contact' : ''].filter(Boolean).join(' and ') + '.', 'ok');
       renderList();
     })
     .catch(() => say('Could not save. Check your connection and try again.', 'err'));
+}
+
+// Asks an admin to unlock the family so it can be changed
+function requestEdit(p) {
+  const reason = prompt('Ask an admin to unlock ' + p.name + '. What needs changing? (for example: wrong house pin, new phone number)', '');
+  if (reason === null) return;
+  say('Sending your request...');
+  post({ action: 'request', row: p.row, reason: reason.trim() })
+    .then(d => {
+      if (!d.ok) { say(d.error || 'Could not send the request.', 'err'); return; }
+      p.request = reason.trim() || 'Edit requested';
+      say('Request sent. An admin will unlock ' + p.name + ', then you can change it here.', 'ok');
+      renderList();
+    })
+    .catch(() => say('Could not send the request. Check your connection and try again.', 'err'));
 }
 
 // Phones only give the location on a secure (https) page. A file opened from Downloads is not one.
@@ -420,6 +448,7 @@ function locationBlocked() {
 }
 
 function saveMyLocation(p) {
+  if (locks(p).map) { openPicker(p); return; }
   if (locationBlocked()) return;
   say('Getting your location... Stand at the house.');
   navigator.geolocation.getCurrentPosition(pos => {
@@ -455,27 +484,39 @@ function makeRow(p) {
   const title = document.createElement('b');
   title.textContent = p.sno + '. ' + p.name;
   info.appendChild(title);
+  const l = locks(p);
   const tagMap = document.createElement('span');
   tagMap.className = 'tag' + (p.link ? ' ok' : '');
-  tagMap.textContent = p.link ? 'Location added' : 'No location';
+  tagMap.textContent = p.link ? 'Location added' + (l.map ? ' 🔒' : '') : 'No location';
   info.appendChild(tagMap);
   const det = document.createElement('div');
   det.className = 'small';
-  det.textContent = 'Place: ' + (p.place || '-') + '   Contact: ' + (p.contact || '-');
+  det.textContent = 'Place: ' + (p.place || '-') + (l.place ? ' 🔒' : '') + '   Contact: ' + (p.contact || '-') + (l.contact ? ' 🔒' : '');
   info.appendChild(det);
   row.appendChild(info);
 
   const acts = document.createElement('div');
   acts.className = 'acts';
-  acts.appendChild(button('Select on Google Maps', '', () => openPicker(p)));
-  acts.appendChild(button(appRow === key ? 'Close' : 'Select in Google Maps app', 'grey', () => {
-    appRow = appRow === key ? null : key; editRow = null; renderList();
-  }));
-  acts.appendChild(button('Save my location', 'green', () => saveMyLocation(p)));
+  if (!l.map) {
+    acts.appendChild(button('Select on Google Maps', '', () => openPicker(p)));
+    acts.appendChild(button(appRow === key ? 'Close' : 'Select in Google Maps app', 'grey', () => {
+      appRow = appRow === key ? null : key; editRow = null; renderList();
+    }));
+    acts.appendChild(button('Save my location', 'green', () => saveMyLocation(p)));
+  }
   if (p.link) acts.appendChild(button('View on Google Maps', 'grey', () => window.open(p.link, '_blank')));
-  acts.appendChild(button(editRow === key ? 'Close' : 'Edit details', 'grey', () => {
+  if (!l.place || !l.contact) acts.appendChild(button(editRow === key ? 'Close' : 'Edit details', 'grey', () => {
     editRow = editRow === key ? null : key; appRow = null; renderList();
   }));
+  if (anyLock(p)) {
+    if (p.request) {
+      const w = document.createElement('span');
+      w.className = 'small';
+      w.style.alignSelf = 'center';
+      w.textContent = 'Edit requested, waiting for an admin';
+      acts.appendChild(w);
+    } else acts.appendChild(button('Request edit', 'grey', () => requestEdit(p)));
+  }
   row.appendChild(acts);
 
   if (appRow === key) {
@@ -509,6 +550,12 @@ function makeRow(p) {
     pl.placeholder = 'Place / area'; pl.value = p.place || '';
     const ct = document.createElement('input');
     ct.type = 'tel'; ct.placeholder = 'Contact number'; ct.value = p.contact || '';
+    if (l.place) { pl.disabled = true; pl.title = 'Place is saved and locked'; }
+    if (l.contact) { ct.disabled = true; ct.title = 'Contact is saved and locked'; }
+    const note = document.createElement('div');
+    note.className = 'small';
+    note.textContent = 'Each part is locked once saved. To change a locked part, tap Request edit.';
+    ed.appendChild(note);
     ed.append(pl, ct, button('Save details', '', () => saveDetails(p, pl.value.trim(), ct.value.trim())));
     row.appendChild(ed);
   }

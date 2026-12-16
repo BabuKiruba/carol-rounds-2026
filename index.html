@@ -412,12 +412,13 @@ function saveLocation(p, lat, lng, done) {
     .finally(() => { saving = false; updatePickerInfo(); });
 }
 
-// Only the parts that changed are sent; each part saved is locked
+// Place and contact are saved (and locked) together, as shown in the form
 function saveDetails(p, place, contact) {
   const body = { action: 'member', row: p.row };
-  if (place && place !== (p.place || '') && !locks(p).place) body.place = place;
-  if (contact && contact !== (p.contact || '') && !locks(p).contact) body.contact = contact;
-  if (!body.place && !body.contact) { say('Nothing changed.', ''); return; }
+  if (place && !locks(p).place) body.place = place;
+  if (contact && !locks(p).contact) body.contact = contact;
+  if (!body.place && !body.contact) { say('Type the place or the contact number first.', 'err'); return; }
+  if (!confirm('Save these details for ' + p.name + '?\n\nPlace: ' + (body.place || '-') + '\nContact: ' + (body.contact || '-') + '\n\nAfter saving they are locked. To change them later, tap Request edit.')) return;
   say('Saving details...');
   post(body)
     .then(d => {
@@ -516,7 +517,8 @@ function makeRow(p) {
     acts.appendChild(button('Save My Current Location', 'green', () => saveMyLocation(p)));
   }
   if (p.link) acts.appendChild(button('View on Google Maps', 'grey', () => window.open(p.link, '_blank')));
-  if (!l.place || !l.contact) acts.appendChild(button(editRow === key ? 'Close' : 'Edit details', 'grey', () => {
+  // details are one form: once saved (place or contact locked), only Request edit is shown until an admin unlocks
+  if (!l.place && !l.contact) acts.appendChild(button(editRow === key ? 'Close' : 'Edit details', 'grey', () => {
     editRow = editRow === key ? null : key; appRow = null; renderList();
   }));
   if (anyLock(p)) {
@@ -565,7 +567,7 @@ function makeRow(p) {
     if (l.contact) { ct.disabled = true; ct.title = 'Contact is saved and locked'; }
     const note = document.createElement('div');
     note.className = 'small';
-    note.textContent = 'Each part is locked once saved. To change a locked part, tap Request edit.';
+    note.textContent = 'Check the place and contact number. Once saved they are locked; to change them later, tap Request edit.';
     ed.appendChild(note);
     ed.append(pl, ct, button('Save details', '', () => saveDetails(p, pl.value.trim(), ct.value.trim())));
     row.appendChild(ed);

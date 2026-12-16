@@ -181,11 +181,13 @@ function openPicker(p, start, note) {
     pkMap.setCenter(center);
     pkMap.setZoom(zoom);
   }
+  clearGps();
   pkNote = note || (start ? '' : hasPin(p) ? 'This is the saved location. Move the map to change it.' : '');
   updatePickerInfo();
 }
 
 function closePicker() {
+  clearGps();
   $('picker').hidden = true;
   document.body.style.overflow = '';
   pkFor = null;
@@ -212,15 +214,53 @@ $('pkSave').onclick = () => {
 };
 $('pkMe').onclick = () => {
   if (locationBlocked()) { $('pkInfo').textContent = $('msg').textContent; return; }
-  $('pkInfo').textContent = 'Getting your location...';
-  navigator.geolocation.getCurrentPosition(pos => {
-    pkMap.setCenter({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-    pkMap.setZoom(19);
-    pkNote = 'Your location (accuracy about ' + Math.round(pos.coords.accuracy) + ' m).';
-    updatePickerInfo();
-  }, err => { $('pkInfo').textContent = 'Could not get your location (' + err.message + ').'; },
-  { enableHighAccuracy: true, timeout: 20000 });
+  $('pkMe').disabled = true;
+  accuratePosition(acc => { $('pkInfo').textContent = 'Finding your location... (accuracy about ' + acc + ' m so far)'; })
+    .then(pos => { showGps(pos); updatePickerInfo(); })
+    .catch(e => { $('pkInfo').textContent = e.message; })
+    .finally(() => { $('pkMe').disabled = false; });
 };
+
+// ---------- accurate GPS ----------
+const GPS_GOOD_METRES = 15;    // stop waiting once the phone is this accurate
+const GPS_WAIT_MS = 12000;     // otherwise use the best fix after this long
+
+// Watches the phone's location for a few seconds and keeps the most accurate reading
+function accuratePosition(onProgress) {
+  return new Promise((resolve, reject) => {
+    let best = null, done = false, watch = null;
+    const finish = (err) => {
+      if (done) return;
+      done = true;
+      if (watch !== null) navigator.geolocation.clearWatch(watch);
+      clearTimeout(timer);
+      if (best) resolve(best);
+      else reject(new Error(err ? 'Could not get your location (' + err.message + '). Allow location access for this browser, turn on GPS, and try again.' : 'Could not get your location. Turn on GPS and try again.'));
+    };
+    const timer = setTimeout(() => finish(), GPS_WAIT_MS);
+    watch = navigator.geolocation.watchPosition(pos => {
+      const c = pos.coords;
+      if (!best || c.accuracy < best.acc) best = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy) };
+      if (onProgress) onProgress(best.acc);
+      if (best.acc <= GPS_GOOD_METRES) finish();
+    }, err => { if (err.code === 1 || !best) finish(err); }, { enableHighAccuracy: true, maximumAge: 0, timeout: GPS_WAIT_MS + 8000 });
+  });
+}
+
+// Shows where the phone thinks it is (blue dot and accuracy circle) and moves that point under the pin
+let gpsMarks = [];
+function clearGps() { gpsMarks.forEach(m => m.setMap(null)); gpsMarks = []; }
+function showGps(pos) {
+  clearGps();
+  const at = { lat: pos.lat, lng: pos.lng };
+  gpsMarks.push(new google.maps.Circle({ map: pkMap, center: at, radius: pos.acc, strokeColor: '#2563eb', strokeOpacity: .8, strokeWeight: 1, fillColor: '#3b82f6', fillOpacity: .15, clickable: false }));
+  gpsMarks.push(new google.maps.Circle({ map: pkMap, center: at, radius: 1.5, strokeColor: '#fff', strokeWeight: 2, fillColor: '#2563eb', fillOpacity: 1, clickable: false }));
+  pkMap.setCenter(at);
+  pkMap.setZoom(pos.acc > 60 ? 17 : 19);
+  pkNote = pos.acc > 30
+    ? 'Your phone found you only to about ' + pos.acc + ' m (blue circle). Turn on GPS / Precise location, or move the map so the pin is on the house.'
+    : 'Your location, accurate to about ' + pos.acc + ' m (blue dot). Move the map if the pin is not exactly on the house.';
+}
 
 // ---------- search inside the picker ----------
 let searchTimer = null;
@@ -459,21 +499,20 @@ function locationBlocked() {
   return false;
 }
 
+// Finds the phone's location as accurately as it can, then opens the map there so the pin can be checked
 function saveMyLocation(p) {
   if (locks(p).map) { openPicker(p); return; }
   if (locationBlocked()) return;
-  say('Getting your location... Stand at the house.');
-  navigator.geolocation.getCurrentPosition(pos => {
-    const lat = pos.coords.latitude, lng = pos.coords.longitude, acc = Math.round(pos.coords.accuracy);
-    const warn = acc > 30 ? '\n\nThis is not very accurate. "Select Location" may be better.' : '';
-    if (!confirm('Save this location for ' + p.name + '?\n(Accuracy about ' + acc + ' metres)' + warn)) {
-      say('Not saved.');
-      return;
-    }
-    saveLocation(p, lat, lng);
-  }, err => {
-    say('Could not get location (' + err.message + '). Allow location access for this browser and try again.', 'err');
-  }, { enableHighAccuracy: true, timeout: 20000 });
+  if (!mapsReady) { say('Google Maps has not loaded yet. Check your connection, wait a moment and try again.', 'err'); return; }
+  say('Finding your location... Stand at the house, outdoors if you can.');
+  accuratePosition(acc => say('Finding your location... (accuracy about ' + acc + ' m so far)'))
+    .then(pos => {
+      say('');
+      openPicker(p, { lat: pos.lat, lng: pos.lng });
+      showGps(pos);
+      updatePickerInfo();
+    })
+    .catch(e => say(e.message, 'err'));
 }
 
 // ---------- list ----------

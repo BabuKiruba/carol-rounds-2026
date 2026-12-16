@@ -66,7 +66,7 @@ button:disabled{background:#94a3b8;cursor:default}
 <label for="by">Your name (optional)</label>
 <input id="by">
 <div class="small" style="margin-top:8px">Find your family below, then tap <b>Select Location</b> and move the map until the pin is on the house.
-Or tap <b>Select on Google Map</b> to choose it in the Google Maps app, or <b>Save My Current Location</b> while standing at the house.</div>
+Or stand at the house (outdoors if you can) and tap <b>Save My Current Location</b>.</div>
 <div id="msg"></div>
 </div>
 
@@ -111,7 +111,6 @@ const $ = id => document.getElementById(id);
 let people = [];
 let currentDay = null;
 let editRow = null;     // row whose "Edit details" panel is open
-let appRow = null;      // row whose "Select on Google Map" (Google Maps app) steps are open
 let saving = false;
 
 // ---------- Google Maps loading ----------
@@ -222,11 +221,15 @@ $('pkMe').onclick = () => {
 };
 
 // ---------- accurate GPS ----------
-const GPS_GOOD_METRES = 15;    // stop waiting once the phone is this accurate
+const GPS_GOOD_METRES = 15;    // map "My location": stop waiting once the phone is this accurate
 const GPS_WAIT_MS = 12000;     // otherwise use the best fix after this long
+const SAVE_GPS_METRES = 10;    // Save My Current Location saves only a fix at least this accurate
+const SAVE_GPS_WAIT_MS = 30000; // and waits this long for it
 
 // Watches the phone's location for a few seconds and keeps the most accurate reading
-function accuratePosition(onProgress) {
+function accuratePosition(onProgress, goal, wait) {
+  goal = goal || GPS_GOOD_METRES;
+  wait = wait || GPS_WAIT_MS;
   return new Promise((resolve, reject) => {
     let best = null, done = false, watch = null;
     const finish = (err) => {
@@ -237,13 +240,13 @@ function accuratePosition(onProgress) {
       if (best) resolve(best);
       else reject(new Error(err ? 'Could not get your location (' + err.message + '). Allow location access for this browser, turn on GPS, and try again.' : 'Could not get your location. Turn on GPS and try again.'));
     };
-    const timer = setTimeout(() => finish(), GPS_WAIT_MS);
+    const timer = setTimeout(() => finish(), wait);
     watch = navigator.geolocation.watchPosition(pos => {
       const c = pos.coords;
       if (!best || c.accuracy < best.acc) best = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy) };
       if (onProgress) onProgress(best.acc);
-      if (best.acc <= GPS_GOOD_METRES) finish();
-    }, err => { if (err.code === 1 || !best) finish(err); }, { enableHighAccuracy: true, maximumAge: 0, timeout: GPS_WAIT_MS + 8000 });
+      if (best.acc <= goal) finish();
+    }, err => { if (err.code === 1 || !best) finish(err); }, { enableHighAccuracy: true, maximumAge: 0, timeout: wait + 8000 });
   });
 }
 
@@ -382,38 +385,6 @@ function resolveLink(link) {
   }, () => { throw new Error('Could not read the link. Check your connection and try again.'); });
 }
 
-// Takes whatever the member pasted, finds the location and opens the picker on it to confirm
-function useLinkText(p, text) {
-  text = String(text || '').trim();
-  const c = parseCoords(text);
-  if (c) { openPicker(p, c, 'Location from Google Maps.'); return; }
-  const found = text.match(/https?:\/\/\S+/i);
-  if (!found) { say('That is not a Google Maps link. In Google Maps tap Share, then Copy link, and try again.', 'err'); return; }
-  say('Reading the Google Maps link...');
-  resolveLink(found[0].replace(/[),.;]+$/, ''))
-    .then(r => { say(''); openPicker(p, r, 'Location from Google Maps.'); })
-    .catch(e => say(e.message, 'err'));
-}
-
-async function useCopied(p) {
-  let text = '';
-  try {
-    text = await navigator.clipboard.readText();
-  } catch (e) {
-    say('This phone did not let the page read the copied link. Paste it in the box below and tap Use this link.', 'err');
-    const box = document.querySelector('[data-paste="' + p.row + '"]');
-    if (box) box.focus();
-    return;
-  }
-  if (!text.trim()) { say('Nothing is copied yet. In Google Maps tap Share, then Copy link.', 'err'); return; }
-  useLinkText(p, text);
-}
-
-function openGoogleMapsApp(p) {
-  const q = hasPin(p) ? fmt(p.lat) + ',' + fmt(p.lng) : (p.place || p.name) + ' Vijayapura';
-  window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q), '_blank');
-}
-
 // ---------- saving ----------
 // Saves are counted, so a list that started loading before a save never replaces what the save put on screen
 let saveSeq = 0, savesRunning = 0, reloadAfterSave = false;
@@ -443,7 +414,6 @@ function saveLocation(p, lat, lng, done) {
       p.lat = lat; p.lng = lng;
       p.link = 'https://www.google.com/maps?q=' + lat + ',' + lng;
       p.locks = Object.assign({}, locks(p), { map: true });
-      appRow = null;
       if (done) done();
       say('Location saved and locked for ' + p.name + '. Thank you!', 'ok');
       renderList();
@@ -499,18 +469,22 @@ function locationBlocked() {
   return false;
 }
 
-// Finds the phone's location as accurately as it can, then opens the map there so the pin can be checked
+// Waits for an accurate GPS fix (10 m or better) and saves it straight away; a rough fix is never saved
 function saveMyLocation(p) {
-  if (locks(p).map) { openPicker(p); return; }
+  if (locks(p).map) return;
   if (locationBlocked()) return;
-  if (!mapsReady) { say('Google Maps has not loaded yet. Check your connection, wait a moment and try again.', 'err'); return; }
-  say('Finding your location... Stand at the house, outdoors if you can.');
-  accuratePosition(acc => say('Finding your location... (accuracy about ' + acc + ' m so far)'))
+  say('Finding your exact location... Stand at the house, outdoors if you can. This can take up to 30 seconds.');
+  accuratePosition(acc => say('Finding your exact location... (accuracy about ' + acc + ' m, need ' + SAVE_GPS_METRES + ' m)'),
+                   SAVE_GPS_METRES, SAVE_GPS_WAIT_MS)
     .then(pos => {
+      if (pos.acc > SAVE_GPS_METRES) {
+        say('Not saved: your phone found you only to about ' + pos.acc + ' m, and ' + SAVE_GPS_METRES +
+            ' m is needed. Turn on GPS and Precise location, go outdoors near the house and try again, or use Select Location.', 'err');
+        return;
+      }
       say('');
-      openPicker(p, { lat: pos.lat, lng: pos.lng });
-      showGps(pos);
-      updatePickerInfo();
+      if (!confirm('Save this location for ' + p.name + '?\n(accurate to about ' + pos.acc + ' m)\nAfter saving it is locked.')) return;
+      saveLocation(p, Number(pos.lat.toFixed(6)), Number(pos.lng.toFixed(6)));
     })
     .catch(e => say(e.message, 'err'));
 }
@@ -528,7 +502,7 @@ function button(text, cls, fn) {
 function makeRow(p) {
   const key = String(p.row);
   const row = document.createElement('div');
-  row.className = 'row' + (appRow === key || editRow === key ? ' on' : '');
+  row.className = 'row' + (editRow === key ? ' on' : '');
 
   const info = document.createElement('div');
   info.className = 'info';
@@ -550,15 +524,12 @@ function makeRow(p) {
   acts.className = 'acts';
   if (!l.map) {
     acts.appendChild(button('Select Location', '', () => openPicker(p)));
-    acts.appendChild(button(appRow === key ? 'Close' : 'Select on Google Map', 'grey', () => {
-      appRow = appRow === key ? null : key; editRow = null; renderList();
-    }));
     acts.appendChild(button('Save My Current Location', 'green', () => saveMyLocation(p)));
   }
   if (p.link) acts.appendChild(button('View on Google Maps', 'grey', () => window.open(p.link, '_blank')));
   // details are one form: once saved (place or contact locked), only Request edit is shown until an admin unlocks
   if (!l.place && !l.contact) acts.appendChild(button(editRow === key ? 'Close' : 'Edit details', 'grey', () => {
-    editRow = editRow === key ? null : key; appRow = null; renderList();
+    editRow = editRow === key ? null : key; renderList();
   }));
   if (anyLock(p)) {
     if (p.request) {
@@ -570,30 +541,6 @@ function makeRow(p) {
     } else acts.appendChild(button('Request edit', 'grey', () => requestEdit(p)));
   }
   row.appendChild(acts);
-
-  if (appRow === key) {
-    const pn = document.createElement('div');
-    pn.className = 'panel';
-    const steps = document.createElement('ol');
-    ['Tap "Open Google Maps" below.',
-     'Find the house. Press and hold on it until a red pin appears.',
-     'Tap Share, then Copy link.',
-     'Come back to this page and tap "Use copied location".'].forEach(s => {
-      const li = document.createElement('li'); li.textContent = s; steps.appendChild(li);
-    });
-    pn.appendChild(steps);
-    const a = document.createElement('div');
-    a.className = 'acts';
-    a.appendChild(button('Open Google Maps', 'grey', () => openGoogleMapsApp(p)));
-    a.appendChild(button('Use copied location', 'green', () => useCopied(p)));
-    pn.appendChild(a);
-    const lk = document.createElement('input');
-    lk.placeholder = 'Or paste the Google Maps link here';
-    lk.setAttribute('data-paste', key);
-    pn.appendChild(lk);
-    pn.appendChild(button('Use this link', '', () => useLinkText(p, lk.value)));
-    row.appendChild(pn);
-  }
 
   if (editRow === key) {
     const ed = document.createElement('div');
@@ -746,7 +693,7 @@ function loadPeople() {
       const fresh = d.people || [];
       try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), people: fresh })); } catch (e) {}
       // keep any open panel or the map picker as it is; the new list shows once they close
-      const busyPanel = appRow || editRow || !$('picker').hidden;
+      const busyPanel = editRow || !$('picker').hidden;
       people = fresh;
       loadState = 'ok';
       setLoadNote('');

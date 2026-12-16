@@ -375,13 +375,21 @@ function openGoogleMapsApp(p) {
 }
 
 // ---------- saving ----------
+// Saves are counted, so a list that started loading before a save never replaces what the save put on screen
+let saveSeq = 0, savesRunning = 0, reloadAfterSave = false;
 function post(body) {
   body.by = $('by').value.trim();
+  const isSave = body.action !== 'resolve';
+  if (isSave) { saveSeq++; savesRunning++; }
   return fetch(WEB_APP_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(body)
-  }).then(r => r.json());
+  }).then(r => r.json()).finally(() => {
+    if (!isSave) return;
+    saveSeq++; savesRunning--;
+    if (!savesRunning && reloadAfterSave) { reloadAfterSave = false; loadPeople(); }
+  });
 }
 
 function saveLocation(p, lat, lng, done) {
@@ -684,10 +692,16 @@ try {
 } catch (e) {}
 
 function loadPeople() {
+  const seq = saveSeq;
   fetch(WEB_APP_URL + '?action=people')
     .then(r => r.json())
     .then(d => {
       if (!d.ok) throw new Error(d.error || 'no data');
+      // a save happened while this list was loading: it is out of date, so load it again after the save
+      if (seq !== saveSeq || savesRunning) {
+        if (savesRunning) reloadAfterSave = true; else loadPeople();
+        return;
+      }
       const fresh = d.people || [];
       try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), people: fresh })); } catch (e) {}
       // keep any open panel or the map picker as it is; the new list shows once they close

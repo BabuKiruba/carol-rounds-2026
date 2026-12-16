@@ -238,13 +238,20 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && PIN && !busy) load(true);
 });
 
+// Saves are counted, so a list that started loading before a save never replaces what the save put on screen
+let sendSeq = 0, reloadAfterSend = false;
+
 async function load(quiet) {
   try {
     const pending = firstFetch;
     firstFetch = null;
+    const seq = pending ? 0 : sendSeq;   // the first list started loading when the page opened, before any save
     const d = pending ? await pending : await callServer(WEB_APP_URL + '?action=people');
     if (!d.ok) throw new Error(d.error || 'could not load families.');
-    if (busy) return;   // a save started meanwhile; its own result is on screen
+    if (busy || seq !== sendSeq) {       // out of date: load it again once the save is done
+      if (busy) reloadAfterSend = true; else load(true);
+      return;
+    }
     people = d.people || [];
     store.set(PEOPLE_KEY, JSON.stringify({ at: Date.now(), people: people }));
     if ($('msg').textContent === 'Updating the list...') say('');
@@ -593,6 +600,7 @@ async function send(p, op, dir) {
   const before = people.map(r => ({ row: r.row, status: r.status, queue: r.queue, hold: r.hold, locks: r.locks, request: r.request }));
   applyLocal(p, op, dir);
   busy = true;
+  sendSeq++;
   say(p.name + ' ' + LABEL[op] + '...', '');
   render();
 
@@ -612,7 +620,9 @@ async function send(p, op, dir) {
     say('Not saved: ' + e.message, 'err');
   } finally {
     busy = false;
+    sendSeq++;
     render();
+    if (reloadAfterSend) { reloadAfterSend = false; load(true); }
   }
 }
 

@@ -39,6 +39,10 @@ button:disabled{background:#94a3b8;cursor:default}
 #liveCard{border-left:4px solid #dc2626}
 #liveCard .live-line{margin:4px 0}
 #liveNext div{margin:2px 0}
+#liveMap{height:280px;border-radius:8px;margin-top:8px;z-index:0}
+.lpin{background:#1e40af;color:#fff;border:2px solid #fff;border-radius:50%;width:26px;height:26px;line-height:22px;text-align:center;font:bold 12px sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.lpin.now{background:#16a34a;width:auto;border-radius:12px;padding:0 6px}
+.lgroup{background:#dc2626;border:3px solid #fff;border-radius:50%;width:18px;height:18px;box-shadow:0 0 0 4px rgba(220,38,38,.3)}
 #msg{font-size:.95rem;min-height:1.2em;margin-top:6px}
 #msg.err{color:#b91c1c}
 #msg.ok{color:#15803d}
@@ -78,7 +82,11 @@ Or stand at the house (outdoors if you can) and tap <b>Save My Current Location<
 <b>&#128308; Carol group live</b> <span id="liveAgo" class="small"></span>
 <div id="liveNow" class="live-line"></div>
 <div id="liveNext" class="small"></div>
-<button type="button" class="grey" id="liveOpen" style="margin-top:6px">See where we are on Google Maps</button>
+<div id="liveMap" hidden></div>
+<div class="acts" style="margin-top:6px">
+<button type="button" class="grey" id="liveOpen">See where we are on Google Maps</button>
+<button type="button" class="grey" id="liveRoute" hidden>Directions in Google Maps</button>
+</div>
 </div>
 
 <div class="card">
@@ -758,7 +766,7 @@ function minsAgo(ms) {
 function renderLive() {
   const card = $('liveCard');
   const here = live.on && live.lat != null ? { lat: Number(live.lat), lng: Number(live.lng) } : null;
-  if (!here) { card.hidden = true; return; }
+  if (!here) { card.hidden = true; if (lmap) lFitKey = ''; return; }
   card.hidden = false;
   const seen = Math.max(live.seen || 0, live.at || 0);
   const ago = seen ? (live.now || Date.now()) - seen : null;
@@ -787,9 +795,89 @@ function renderLive() {
     box.appendChild(line);
   });
   if (!liveNextList.length) box.textContent = 'The next families will show here when the admins add them.';
+  $('liveRoute').hidden = !liveNextList.some(hasPin);
+  drawLiveMap(here);
 }
+
+// ---------- live map: free OpenStreetMap (Leaflet), loaded only while a location is shared ----------
+// No Google map is drawn, so this uses none of the Google Maps key's requests.
+const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
+let leafletState = '';   // '', 'loading', 'ready', 'failed'
+let lmap = null, lLayer = null, lFitKey = '';
+
+function loadLeaflet(then) {
+  if (leafletState === 'ready') return then();
+  if (leafletState) return;
+  leafletState = 'loading';
+  const css = document.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = LEAFLET + 'leaflet.css';
+  css.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+  css.crossOrigin = '';
+  document.head.appendChild(css);
+  const js = document.createElement('script');
+  js.src = LEAFLET + 'leaflet.js';
+  js.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+  js.crossOrigin = '';
+  js.onload = () => { leafletState = 'ready'; then(); };
+  js.onerror = () => { leafletState = 'failed'; $('liveMap').hidden = true; };   // the card still works without the map
+  document.head.appendChild(js);
+}
+
+function gmapsLink(lat, lng) { return 'https://www.google.com/maps?q=' + Number(lat).toFixed(6) + ',' + Number(lng).toFixed(6); }
+
+function drawLiveMap(here) {
+  if (!here) return;
+  loadLeaflet(() => {
+    const el = $('liveMap');
+    el.hidden = false;
+    if (!lmap) {
+      lmap = L.map(el, { zoomControl: true, attributionControl: true });
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
+      }).addTo(lmap);
+      lLayer = L.layerGroup().addTo(lmap);
+    }
+    lLayer.clearLayers();
+    const stops = liveNextList.filter(hasPin);
+    const line = [[here.lat, here.lng]];
+    stops.forEach(n => {
+      const i = liveNextList.indexOf(n);
+      const pt = [Number(n.lat), Number(n.lng)];
+      line.push(pt);
+      const icon = L.divIcon({ className: '', html: '<div class="lpin' + (i === 0 ? ' now' : '') + '">' + (i === 0 ? 'Now' : i) + '</div>',
+                               iconSize: i === 0 ? [40, 26] : [26, 26], iconAnchor: i === 0 ? [20, 13] : [13, 13] });
+      L.marker(pt, { icon: icon, title: n.name })
+        .bindPopup('<b>' + escapeHtml((i === 0 ? 'Visiting now: ' : 'Next ' + i + ': ') + n.name) + '</b><br>' + escapeHtml(n.place || '') +
+                   '<br><a href="' + gmapsLink(n.lat, n.lng) + '" target="_blank">Open in Google Maps</a>')
+        .addTo(lLayer);
+    });
+    if (line.length > 1) L.polyline(line, { color: '#1e40af', weight: 3, dashArray: '6 8', opacity: .8 }).addTo(lLayer);
+    L.marker([here.lat, here.lng], { icon: L.divIcon({ className: '', html: '<div class="lgroup"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }),
+                                     title: 'Carol group', zIndexOffset: 1000 })
+      .bindPopup('<b>Carol group is here</b><br><a href="' + gmapsLink(here.lat, here.lng) + '" target="_blank">Open in Google Maps</a>')
+      .addTo(lLayer);
+    // fit the view when the Next list changes; otherwise keep where the member has moved the map
+    const key = stops.map(n => n.row).join(',');
+    if (key !== lFitKey) {
+      lFitKey = key;
+      if (line.length > 1) lmap.fitBounds(line, { padding: [30, 30], maxZoom: 17 });
+      else lmap.setView([here.lat, here.lng], 16);
+    }
+  });
+}
+
+// Google Maps directions from the group, through the Next families in order (opening a link costs nothing)
+$('liveRoute').onclick = () => {
+  const pts = liveNextList.filter(hasPin).map(n => Number(n.lat).toFixed(6) + ',' + Number(n.lng).toFixed(6));
+  if (!pts.length || !(live.on && live.lat != null)) return;
+  let url = 'https://www.google.com/maps/dir/?api=1&origin=' + Number(live.lat).toFixed(6) + ',' + Number(live.lng).toFixed(6)
+          + '&destination=' + pts[0];
+  window.open(url, '_blank');
+};
 $('liveOpen').onclick = () => {
-  if (live.on && live.lat != null) window.open('https://www.google.com/maps?q=' + Number(live.lat).toFixed(6) + ',' + Number(live.lng).toFixed(6), '_blank');
+  if (live.on && live.lat != null) window.open(gmapsLink(live.lat, live.lng), '_blank');
 };
 
 function loadLive() {

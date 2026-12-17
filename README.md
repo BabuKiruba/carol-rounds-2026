@@ -15,5 +15,6 @@ a locked part, tap **Request edit** and say what needs changing. An admin will
 unlock it.
 
 During the rounds, a **Carol group live** card at the top shows where the carol group is,
-which family they are visiting now and who is next. A family in the Next list also shows
+which family they are visiting now and who is next, on a small map with
+the next houses pinned in order (tap a pin to open it in Google Maps). A family in the Next list also shows
 **Visiting now** or **Next #** on its row.

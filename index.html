@@ -410,6 +410,9 @@ function resolveLink(link) {
 let saveSeq = 0, savesRunning = 0, reloadAfterSave = false;
 function post(body) {
   body.by = $('by').value.trim();
+  // the name and day let the web app find the right family even if the list changed since this page loaded
+  const fp = body.row != null ? getPerson(body.row) : null;
+  if (fp) { body.name = fp.name; body.day = fp.day; }
   const isSave = body.action !== 'resolve';
   if (isSave) { saveSeq++; savesRunning++; }
   return fetch(WEB_APP_URL, {

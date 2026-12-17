@@ -16,6 +16,9 @@ h2{font-size:1rem;margin:0;flex:1}
 .head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 label{display:block;font-weight:600;margin:8px 0 4px}
 input{width:100%;padding:9px;font-size:1rem;border:1px solid #bbb;border-radius:6px}
+select{width:100%;padding:9px;font-size:1rem;border:1px solid #bbb;border-radius:6px;background:#fff}
+.famform{background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin-top:8px}
+button.red{background:#dc2626}
 button{padding:8px 11px;font-size:.92rem;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer}
 button.grey{background:#64748b}
 button.green{background:#16a34a}
@@ -134,6 +137,20 @@ a.btn{display:inline-block;padding:8px 11px;border-radius:6px;background:#64748b
 <div class="card">
   <div id="tabs" class="tabs"></div>
   <input id="search" type="search" placeholder="Search: name, place, phone or S.No">
+  <button type="button" class="light" id="famAdd" style="margin-top:8px">+ Add family</button>
+  <div id="famForm" class="famform" hidden>
+    <b id="famTitle">Add family</b>
+    <label for="famDay">Day</label><select id="famDay"></select>
+    <label for="famName">Name</label><input id="famName" autocomplete="off">
+    <label for="famPlace">Place</label><input id="famPlace" autocomplete="off">
+    <label for="famContact">Contact number</label><input id="famContact" inputmode="tel" autocomplete="off">
+    <label for="famPos">Position in the day</label><select id="famPos"></select>
+    <div class="acts" style="margin-top:10px">
+      <button type="button" class="green" id="famSave">Save</button>
+      <button type="button" class="grey" id="famCancel">Cancel</button>
+      <button type="button" class="red" id="famRemove" hidden>Remove family</button>
+    </div>
+  </div>
   <div id="list" style="margin-top:8px">Loading...</div>
 </div>
 
@@ -536,6 +553,7 @@ function rowFor(p, showDay) {
   if (u) acts.appendChild(linkBtn('Map', u));
   if (lockedParts(p).length) acts.appendChild(btn('Unlock', 'light', () => send(p, 'unlock'), false, 'Unlock map, place and contact of ' + p.name + ' for editing'));
   else if (hasPin(p)) acts.appendChild(btn('Lock', 'light', () => send(p, 'lock'), false, 'Lock map, place and contact of ' + p.name));
+  acts.appendChild(btn('Edit', 'light', () => openFam(p), false, 'Edit ' + p.name + ' (name, place, contact, day)'));
   if (hasPin(p)) {
     const ti = trip.indexOf(p.row);
     if (ti >= 0) acts.appendChild(btn('In trip #' + (ti + 1) + ' ✕', 'light', () => toggleTrip(p.row), false, 'Remove ' + p.name + ' from the trip'));
@@ -618,7 +636,7 @@ async function send(p, op, dir) {
     const d = await callServer(WEB_APP_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'visit', pin: PIN, row: p.row, op: op, dir: dir || 0, notes: '', by: by })
+      body: JSON.stringify({ action: 'visit', pin: PIN, row: p.row, name: p.name, day: p.day, op: op, dir: dir || 0, notes: '', by: by })
     });
     if (!d.ok) throw new Error(d.error === 'Unknown action' && ['move', 'unlock', 'lock', 'dismiss'].indexOf(op) >= 0
       ? 'the web app is on an older script. Deploy the latest script first.'
@@ -741,6 +759,94 @@ $('shareNext').onclick = () => {
 };
 
 $('search').oninput = () => renderList();
+
+// ----- families list: add, edit, remove (written into the sheet's list tab) -----
+let famEdit = null;   // the family being edited, or null when adding
+function dayNames() { const out = []; people.forEach(p => { if (p.day && !out.includes(p.day)) out.push(p.day); }); return out; }
+
+function fillFamPos(day) {
+  const sel = $('famPos');
+  sel.innerHTML = '';
+  const add = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); };
+  if (famEdit && famEdit.day === day) add('keep', 'Keep its place (S.No ' + famEdit.sno + ')');
+  add('', 'At the end of ' + day);
+  people.filter(p => p.day === day && p !== famEdit).forEach(p => add('before:' + p.name, 'Before ' + p.sno + '. ' + p.name));
+}
+
+function openFam(p) {
+  famEdit = p || null;
+  $('famTitle').textContent = p ? 'Edit ' + p.sno + '. ' + p.name : 'Add family';
+  const sel = $('famDay');
+  sel.innerHTML = '';
+  dayNames().forEach(d => { const o = document.createElement('option'); o.value = d; o.textContent = d; sel.appendChild(o); });
+  sel.value = p ? p.day : (currentDay || dayNames()[0] || '');
+  $('famName').value = p ? p.name : '';
+  $('famPlace').value = p ? p.place || '' : '';
+  $('famContact').value = p ? p.contact || '' : '';
+  fillFamPos(sel.value);
+  $('famRemove').hidden = !p;
+  $('famForm').hidden = false;
+  $('famForm').scrollIntoView({ block: 'center' });
+  $('famName').focus();
+}
+function closeFam() { famEdit = null; $('famForm').hidden = true; }
+$('famAdd').onclick = () => openFam(null);
+$('famCancel').onclick = closeFam;
+$('famDay').onchange = () => fillFamPos($('famDay').value);
+
+async function famSend(body, done) {
+  if (busy) return;
+  // the trip remembers families by row; rows move when a family is added or removed
+  const tripKeys = tripStops().map(p => p.name + '|' + p.day);
+  busy = true;
+  sendSeq++;
+  say('Saving the list...', '');
+  render();
+  try {
+    const d = await callServer(WEB_APP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ action: 'family', pin: PIN, by: myName() }, body))
+    });
+    if (!d.ok) throw new Error(d.error === 'Unknown action' ? 'the web app is on an older script. Deploy the latest script first.' : d.error || 'the web app returned no reason');
+    closeFam();
+    busy = false;
+    sendSeq++;
+    await load(true);
+    trip = tripKeys.map(k => (people.find(p => p.name + '|' + p.day === k) || {}).row).filter(Boolean);
+    saveTrip();
+    render();
+    say(d.message || 'Saved.', 'ok');
+  } catch (e) {
+    say('Not saved: ' + e.message, 'err');
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
+$('famSave').onclick = () => {
+  const name = $('famName').value.trim();
+  if (!name) { say('Type the family name.', 'err'); $('famName').focus(); return; }
+  const day = $('famDay').value;
+  const pos = $('famPos').value;
+  const fields = { day: day, place: $('famPlace').value.trim(), contact: $('famContact').value.trim() };
+  if (!famEdit) {
+    famSend(Object.assign({ op: 'add', name: name, beforeName: pos.startsWith('before:') ? pos.slice(7) : '' }, fields));
+    return;
+  }
+  const p = famEdit;
+  famSend(Object.assign({ op: 'edit', row: p.row, name: p.name, newName: name,
+    move: pos === 'keep' ? '' : pos.startsWith('before:') ? 'before' : 'end',
+    beforeName: pos.startsWith('before:') ? pos.slice(7) : '' }, fields));
+};
+
+$('famRemove').onclick = () => {
+  const p = famEdit;
+  if (!p) return;
+  if (!confirm('Remove ' + p.sno + '. ' + p.name + ' from ' + p.day + '?\nIts saved location and visit status are deleted too, and the day is renumbered.')) return;
+  famSend({ op: 'remove', row: p.row, name: p.name, day: p.day });
+};
 
 // ----- live location (additional feature) -----
 // Every admin with this page open checks in once a minute, so the list shows who is logged in.

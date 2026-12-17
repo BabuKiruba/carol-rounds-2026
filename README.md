@@ -13,3 +13,7 @@ Find your family (search by name, place or phone), then do one of these:
 Each part (map location, place, contact) is locked once it is saved. To change
 a locked part, tap **Request edit** and say what needs changing. An admin will
 unlock it.
+
+During the rounds, a **Carol group live** card at the top shows where the carol group is,
+which family they are visiting now and who is next. A family in the Next list also shows
+**Visiting now** or **Next #** on its row.

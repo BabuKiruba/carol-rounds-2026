@@ -64,6 +64,8 @@ a.btn{display:inline-block;padding:8px 11px;border-radius:6px;background:#64748b
 .badge.Visited{background:#bbf7d0}
 .badge.hold{background:#fde68a}
 .badge.next{background:#bfdbfe}
+.liveRow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #e2e8f0}
+.liveRow button{padding:6px 12px}
 </style>
 </head>
 <body>
@@ -121,6 +123,12 @@ a.btn{display:inline-block;padding:8px 11px;border-radius:6px;background:#64748b
     </div>
   </div>
   <button type="button" class="wa wide" id="shareNext" disabled>Share Next list to WhatsApp</button>
+</div>
+
+<div class="card" id="liveCard">
+  <div class="head"><h2>Live location</h2></div>
+  <div id="liveStatus" class="small"></div>
+  <div id="liveAdmins" class="small" style="margin-top:6px"></div>
 </div>
 
 <div class="card">
@@ -214,6 +222,7 @@ async function login(pin, quiet) {
   $('app').hidden = false;
   if (cachedPeople && !people.length) { people = cachedPeople; render(); say('Updating the list...', ''); }
   startLocation();
+  startLive();
   await load(false);
 }
 
@@ -236,6 +245,7 @@ if (store.get('carolPin', true) && $('by').value.trim()) login(store.get('carolP
 // Refresh when the page comes back into view (other admins' changes), not on a timer
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && PIN && !busy) load(true);
+  if (!document.hidden && PIN) livePing();
 });
 
 // Saves are counted, so a list that started loading before a save never replaces what the save put on screen
@@ -731,6 +741,102 @@ $('shareNext').onclick = () => {
 };
 
 $('search').oninput = () => renderList();
+
+// ----- live location (additional feature) -----
+// Every admin with this page open checks in once a minute, so the list shows who is logged in.
+// One admin at a time shares: that admin's phone sends its GPS (only after moving 20 m, or every
+// 5 minutes) and members see it on their page. Sharing stops by itself after 8 hours.
+const LIVE_PING_MS = 60000, LIVE_MOVE_M = 20, LIVE_RESEND_MS = 5 * 60000;
+let liveInfo = { on: false }, liveAdmins = [], liveSent = null, liveBusy = false, liveTimer = null;
+
+function myName() { return ($('by').value.trim() || store.get('carolAdminName')).replace(/\s+/g, ' ').slice(0, 40); }
+function iShare() { return !!liveInfo.on && liveInfo.by === myName(); }
+function agoText(ms) {
+  const m = Math.max(0, Math.round(ms / 60000));
+  return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min ago';
+}
+
+function startLive() {
+  livePing();
+  if (!liveTimer) liveTimer = setInterval(() => livePing(), LIVE_PING_MS);
+}
+
+async function livePing(op, who) {
+  if (!PIN || (liveBusy && !op)) return;
+  const body = { action: 'admin', pin: PIN, by: myName(), op: op || 'ping' };
+  if (who) body.who = who;
+  let sending = null;
+  if (!op && iShare() && myPos) {
+    const here = { lat: Number(myPos.latitude.toFixed(6)), lng: Number(myPos.longitude.toFixed(6)) };
+    if (!liveSent || distance(liveSent.lat, liveSent.lng, here.lat, here.lng) > LIVE_MOVE_M || Date.now() - liveSent.t > LIVE_RESEND_MS) {
+      sending = here;
+      Object.assign(body, here, { acc: Math.round(myPos.accuracy || 0) });
+    }
+  }
+  const was = iShare();
+  liveBusy = true;
+  if (op) renderLive();
+  try {
+    const d = await callServer(WEB_APP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    if (!d.ok) throw new Error(d.error || 'not saved');
+    liveInfo = d.live || { on: false };
+    liveAdmins = d.admins || [];
+    if (sending) liveSent = { lat: sending.lat, lng: sending.lng, t: Date.now() };
+    liveBusy = false;
+    renderLive();
+    if (op === 'share' || op === 'stop') say(op === 'stop' ? 'Live location stopped.' : 'Live location is now shared by ' + liveInfo.by + ' for 8 hours.', 'ok');
+    if (!was && iShare()) { liveSent = null; livePing(); }   // just chosen: send this phone's location now
+  } catch (e) {
+    liveBusy = false;
+    if (op) say('Live location: ' + (/Unknown action/.test(e.message) ? 'the web app is on an older script. Deploy the latest script first.' : e.message), 'err');
+    else $('liveStatus').textContent = /Unknown action/.test(e.message)
+      ? 'Live location needs the latest web app script (Deploy > Manage deployments > New version).'
+      : 'Live location: could not reach the web app. Trying again in a minute.';
+    renderLive(true);
+  }
+}
+
+function renderLive(keepStatus) {
+  const me = myName();
+  const now = liveInfo.now || Date.now();
+  const st = $('liveStatus');
+  if (!keepStatus) {
+    if (!liveInfo.on) st.textContent = 'Off. Tap Share next to an admin to show their live location to members (up to 8 hours).';
+    else {
+      const until = new Date(liveInfo.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      let t = 'Shared by ' + liveInfo.by + (liveInfo.by === me ? ' (you)' : '') + ' until ' + until + '. ';
+      if (liveInfo.by === me && !myPos) t += 'Allow location on this phone, and keep this page open, to share it.';
+      else if (liveInfo.lat == null) t += 'Waiting for ' + (liveInfo.by === me ? 'this phone' : liveInfo.by + "'s phone") + ' to send its location (their admin page must be open).';
+      else {
+        const seen = Math.max(liveInfo.seen || 0, liveInfo.at || 0);
+        t += 'Last update ' + agoText(now - seen) + '.' + (now - seen > 10 * 60000 ? ' Their admin page may be closed.' : '');
+      }
+      st.textContent = t;
+    }
+  }
+  const box = $('liveAdmins');
+  box.innerHTML = '';
+  const names = liveAdmins.map(a => a.name);
+  if (liveInfo.on && !names.includes(liveInfo.by)) names.push(liveInfo.by);
+  if (!names.length) { box.textContent = 'Logged-in admins show here.'; return; }
+  const head = document.createElement('div');
+  head.textContent = 'Admins logged in now:';
+  box.appendChild(head);
+  names.forEach(n => {
+    const row = document.createElement('div');
+    row.className = 'liveRow';
+    const label = document.createElement('span');
+    const seenRec = liveAdmins.find(a => a.name === n);
+    label.textContent = n + (n === me ? ' (you)' : '') + (seenRec ? '' : ' - page closed');
+    row.appendChild(label);
+    const sharing = liveInfo.on && liveInfo.by === n;
+    const b = btn(sharing ? 'Stop sharing' : 'Share', sharing ? 'grey' : 'green',
+      () => livePing(sharing ? 'stop' : 'share', sharing ? null : n), liveBusy,
+      (sharing ? 'Stop sharing the live location of ' : 'Share the live location of ') + n);
+    row.appendChild(b);
+    box.appendChild(row);
+  });
+}
 </script>
 </body>
 </html>

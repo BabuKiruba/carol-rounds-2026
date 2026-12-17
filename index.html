@@ -35,6 +35,10 @@ button:disabled{background:#94a3b8;cursor:default}
 .panel li{margin:3px 0}
 .tag{display:inline-block;font-size:.75rem;padding:2px 6px;border-radius:4px;background:#e2e8f0;margin-left:4px}
 .tag.ok{background:#bbf7d0}
+.tag.next{background:#bfdbfe}
+#liveCard{border-left:4px solid #dc2626}
+#liveCard .live-line{margin:4px 0}
+#liveNext div{margin:2px 0}
 #msg{font-size:.95rem;min-height:1.2em;margin-top:6px}
 #msg.err{color:#b91c1c}
 #msg.ok{color:#15803d}
@@ -68,6 +72,13 @@ button:disabled{background:#94a3b8;cursor:default}
 <div class="small" style="margin-top:8px">Find your family below, then tap <b>Select Location</b> and move the map until the pin is on the house.
 Or stand at the house (outdoors if you can) and tap <b>Save My Current Location</b>.</div>
 <div id="msg"></div>
+</div>
+
+<div class="card" id="liveCard" hidden>
+<b>&#128308; Carol group live</b> <span id="liveAgo" class="small"></span>
+<div id="liveNow" class="live-line"></div>
+<div id="liveNext" class="small"></div>
+<button type="button" class="grey" id="liveOpen" style="margin-top:6px">See where we are on Google Maps</button>
 </div>
 
 <div class="card">
@@ -110,6 +121,7 @@ const MIN_SAVE_ZOOM = 17;                 // the map must be zoomed in this clos
 const $ = id => document.getElementById(id);
 let people = [];
 let currentDay = null;
+let live = { on: false }, liveNextList = [], nextRank = {};   // live location of the carol group (see the end)
 let editRow = null;     // row whose "Edit details" panel is open
 let saving = false;
 
@@ -528,6 +540,12 @@ function makeRow(p) {
   tagMap.className = 'tag' + (p.link ? ' ok' : '');
   tagMap.textContent = p.link ? 'Location added' + (l.map ? ' 🔒' : '') : 'No location';
   info.appendChild(tagMap);
+  if (nextRank[key] !== undefined) {
+    const tagNext = document.createElement('span');
+    tagNext.className = 'tag next';
+    tagNext.textContent = nextRank[key] === 0 ? 'Visiting now' : 'Next #' + nextRank[key];
+    info.appendChild(tagNext);
+  }
   const det = document.createElement('div');
   det.className = 'small';
   det.textContent = 'Place: ' + (p.place || '-') + (l.place ? ' 🔒' : '') + '   Contact: ' + (p.contact || '-') + (l.contact ? ' 🔒' : '');
@@ -720,6 +738,79 @@ function loadPeople() {
     });
 }
 loadPeople();
+
+// ---------- live location of the carol group (shared by one admin) ----------
+// Text and a Google Maps link only: no map is drawn here, so it uses none of the Maps key's requests.
+const LIVE_POLL_MS = 60000;     // checks once a minute, only while this page is on screen
+
+function metres(a, b) {
+  const R = 6371000, toRad = x => x * Math.PI / 180;
+  const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function farText(m) { return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 10) * 10 + ' m'; }
+function minsAgo(ms) {
+  const m = Math.max(0, Math.round(ms / 60000));
+  return m < 1 ? 'just now' : m === 1 ? '1 min ago' : m < 60 ? m + ' min ago' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min ago';
+}
+
+function renderLive() {
+  const card = $('liveCard');
+  const here = live.on && live.lat != null ? { lat: Number(live.lat), lng: Number(live.lng) } : null;
+  if (!here) { card.hidden = true; return; }
+  card.hidden = false;
+  const seen = Math.max(live.seen || 0, live.at || 0);
+  const ago = seen ? (live.now || Date.now()) - seen : null;
+  $('liveAgo').textContent = ago == null ? '' : '· updated ' + minsAgo(ago) + (ago > 10 * 60000 ? ' (the sharing phone may be off)' : '');
+
+  // which family's house is the group at or near (nearest saved pin)
+  let best = null;
+  people.forEach(p => {
+    if (!hasPin(p)) return;
+    const d = metres(here, { lat: Number(p.lat), lng: Number(p.lng) });
+    if (!best || d < best.d) best = { p: p, d: d };
+  });
+  const at = best && best.d <= 60 ? 'We are at ' + best.p.name + "'s house" + (best.p.place ? ', ' + best.p.place : '') + '.'
+    : best && best.d <= 300 ? 'We are near ' + best.p.name + "'s house" + (best.p.place ? ', ' + best.p.place : '') + ' (about ' + farText(best.d) + ').'
+    : 'We are on the way.';
+  $('liveNow').textContent = at;
+
+  const box = $('liveNext');
+  box.innerHTML = '';
+  liveNextList.forEach((n, i) => {
+    const line = document.createElement('div');
+    const m = hasPin(n) ? metres(here, { lat: Number(n.lat), lng: Number(n.lng) }) : null;
+    const far = m == null ? '' : m <= 60 ? ' - we are here' : ' - about ' + farText(m) + ' away';
+    line.textContent = (i === 0 ? 'Visiting now: ' : 'Next ' + i + ': ') + n.name + (n.place ? ' (' + n.place + ')' : '') + far;
+    if (i === 0) line.style.fontWeight = 'bold';
+    box.appendChild(line);
+  });
+  if (!liveNextList.length) box.textContent = 'The next families will show here when the admins add them.';
+}
+$('liveOpen').onclick = () => {
+  if (live.on && live.lat != null) window.open('https://www.google.com/maps?q=' + Number(live.lat).toFixed(6) + ',' + Number(live.lng).toFixed(6), '_blank');
+};
+
+function loadLive() {
+  fetch(WEB_APP_URL + '?action=live')
+    .then(r => r.json())
+    .then(d => {
+      if (!d.ok) return;
+      live = d.live || { on: false };
+      liveNextList = d.next || [];
+      const ranks = {};
+      liveNextList.forEach((n, i) => { ranks[String(n.row)] = i; });
+      const changed = JSON.stringify(ranks) !== JSON.stringify(nextRank);
+      nextRank = ranks;
+      renderLive();
+      if (changed && people.length && !editRow && $('picker').hidden) renderList();
+    })
+    .catch(() => {});   // an older web app or no connection: the page works as before
+}
+loadLive();
+setInterval(() => { if (!document.hidden) loadLive(); }, LIVE_POLL_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadLive(); });
 </script>
 </body>
 </html>
